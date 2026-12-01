@@ -31,7 +31,10 @@ const FiltersControls: React.FC<FiltersControlsProps> = ({
 
   const { t } = useI18n();
 
-  const sortingOptions = getSortingOptions(t);
+  const sortingOptions = [
+    { key: 'sort', label: t.filters.defaultSorting },
+    ...getSortingOptions(t),
+  ];
 
   const handleFilterRemove = (filter: { name: string; value: string }) => {
     onRemoveFilter(filter);

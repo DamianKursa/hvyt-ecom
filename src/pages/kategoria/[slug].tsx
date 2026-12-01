@@ -293,9 +293,7 @@ const CategoryPage = ({
       { key: 'sort', label: t.filters.sorting },
     );
     setActiveFilters(listingState.filters);
-    if ('sort' in router.query) {
-      setSortingOption(listingState.sorting);
-    }
+    setSortingOption(listingState.sorting);
     setCurrentPage(listingState.page);
   }, [router.query, router.isReady]);
 
@@ -390,6 +388,7 @@ const CategoryPage = ({
 
   const clearFilters = () => {
     setActiveFilters([]);
+    setSortingOption({ key: 'sort', label: t.filters.sorting });
     setCurrentPage(1);
     router.push(
       { pathname: router.pathname, query: { slug: slug || '' } },
@@ -405,11 +404,23 @@ const CategoryPage = ({
   };
 
   const handleSortingChange = (sortingValue: dropdownOption) => {
+    const isDefaultSort = sortingValue.key === 'sort';
+    setSortingOption(
+      isDefaultSort
+        ? { key: 'sort', label: t.filters.sorting }
+        : sortingValue,
+    );
     setCurrentPage(1);
+    const nextQuery = { ...router.query, slug: slug || '', page: '1' };
+    if (isDefaultSort) {
+      delete nextQuery.sort;
+    } else {
+      nextQuery.sort = sortingValue.key;
+    }
     router.push(
       {
         pathname: router.pathname,
-        query: { ...router.query, sort: sortingValue.key },
+        query: nextQuery,
       },
       undefined,
       { shallow: true },
