@@ -22,7 +22,7 @@ import { getCurrentLanguage } from '@/utils/i18n/config';
 import {
   fetchCategoryBySlug,
   fetchProductAttributesWithTerms,
-  fetchProductsByCategoryId,
+  fetchDefaultCategoryProducts,
 } from '@/utils/api/category';
 
 interface Category {
@@ -327,7 +327,6 @@ const CategoryPage = ({
       )}&page=${currentPage}&perPage=12&lang=${currentLang}`;
     } else if (sortingOption.key !== 'sort') {
       const sortingMap: Record<string, { orderby: string; order: string }> = {
-        'bestseller': { orderby: 'popularity', order: 'desc' },
         'newest': { orderby: 'date', order: 'desc' },
         'pricehigh': { orderby: 'price', order: 'desc' },
         'pricelow': { orderby: 'price', order: 'asc' },
@@ -338,7 +337,7 @@ const CategoryPage = ({
       };
       return `/api/category?action=fetchSortedProducts&categoryId=${category.id}&orderby=${sortingParams.orderby}&order=${sortingParams.order}&page=${currentPage}&perPage=12&lang=${currentLang}`;
     } else {
-      return `/api/category?action=fetchProductsByCategoryId&categoryId=${category.id}&page=${currentPage}&perPage=12&lang=${currentLang}`;
+      return `/api/category?action=fetchDefaultCategoryProducts&categoryId=${category.id}&page=${currentPage}&perPage=12&lang=${currentLang}`;
     }
   };
 
@@ -670,18 +669,16 @@ export const getStaticProps: GetStaticProps = async (context) => {
   let attributes: any[] = [];
 
   try {
-    const productsData = await fetchProductsByCategoryId(
+    const productsData = await fetchDefaultCategoryProducts(
       categoryInfo.id,
       1,
       12,
-      [],
-      'default',
       lang,
     );
     products = productsData.products || [];
     totalProducts = productsData.totalProducts || 0;
   } catch (err) {
-    console.error(`[kategoria/${slug}] fetchProductsByCategoryId failed:`, err);
+    console.error(`[kategoria/${slug}] fetchDefaultCategoryProducts failed:`, err);
   }
 
   try {

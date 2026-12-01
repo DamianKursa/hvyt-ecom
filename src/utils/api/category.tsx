@@ -77,7 +77,6 @@ export const fetchProductsByCategoryId = async (
       'price-asc': { orderby: 'price', order: 'asc' },
       'price-desc': { orderby: 'price', order: 'desc' },
       newest: { orderby: 'date', order: 'desc' },
-      bestsellers: { orderby: 'popularity', order: 'desc' },
     };
 
     const sortingParams =
@@ -247,6 +246,61 @@ export const fetchProductsWithFilters = async (
     console.error('Error fetching products with filters:', error);
     throw error;
   }
+};
+
+export const fetchDefaultCategoryProducts = async (
+  categoryId: number,
+  page = 1,
+  perPage = 12,
+  lang: string,
+) => {
+  if (!Number.isFinite(categoryId) || categoryId <= 0) {
+    throw new Error(`Invalid categoryId: ${categoryId}`);
+  }
+
+  const response = await CustomAPI.get('/category-default-products', {
+    params: {
+      category: categoryId,
+      page,
+      per_page: perPage,
+      lang,
+    },
+    timeout: 20000,
+  });
+
+  const ids: number[] = Array.isArray(response.data?.product_ids)
+    ? response.data.product_ids
+        .map((id: unknown) => Number(id))
+        .filter((id: number) => Number.isFinite(id) && id > 0)
+    : [];
+  const totalProducts = Number(response.data?.total) || 0;
+
+  if (ids.length === 0) {
+    return { products: [], totalProducts };
+  }
+
+  const wcResponse = await WooCommerceAPI.get('/products', {
+    params: {
+      include: ids.join(','),
+      orderby: 'include',
+      per_page: ids.length,
+      status: 'publish',
+      lang,
+      currency: getCurrencySlugByLocale(lang),
+    },
+  });
+
+  const byId = new Map<number, any>();
+  for (const product of wcResponse.data || []) {
+    byId.set(Number(product.id), product);
+  }
+
+  return {
+    products: ids
+      .map((id) => byId.get(id))
+      .filter((product): product is NonNullable<typeof product> => Boolean(product)),
+    totalProducts,
+  };
 };
 
 // Fetch products with custom sorting

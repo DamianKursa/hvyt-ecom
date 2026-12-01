@@ -5,6 +5,7 @@ import {
   fetchProductAttributesWithTerms,
   fetchProductsWithFilters,
   fetchSortedProducts,
+  fetchDefaultCategoryProducts,
 } from '../../utils/api/category';
 
 export const maxDuration = 20;
@@ -101,6 +102,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(400).json({ error: 'Invalid filters parameter. Must be valid JSON.' });
       }
       const result = await fetchProductsWithFilters(catId, parsedFilters, pageNum, perPageNum, lang as string);
+      return res.status(200).json(result);
+
+    } else if (action === 'fetchDefaultCategoryProducts') {
+      const { categoryId, page, perPage, lang } = req.query;
+      const catId = parsePositiveId(categoryId);
+      if (!catId) {
+        return res.status(400).json({ error: 'Valid categoryId parameter is required' });
+      }
+      const pageNum = page ? parseInt(page as string, 10) : 1;
+      const perPageNum = perPage ? parseInt(perPage as string, 10) : 12;
+      const result = await fetchDefaultCategoryProducts(catId, pageNum, perPageNum, lang as string);
       return res.status(200).json(result);
 
     } else if (action === 'fetchSortedProducts') {
