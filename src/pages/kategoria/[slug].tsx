@@ -412,7 +412,11 @@ const CategoryPage = ({
         : sortingValue,
     );
     setCurrentPage(1);
-    const nextQuery = { ...router.query, slug: slug || '', page: '1' };
+    const nextQuery: Record<string, string | string[] | undefined> = {
+      ...router.query,
+      slug: slug || '',
+      page: '1',
+    };
     if (isDefaultSort) {
       delete nextQuery.sort;
     } else {
