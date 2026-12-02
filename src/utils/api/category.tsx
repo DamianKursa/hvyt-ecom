@@ -188,12 +188,23 @@ const mapStoreProduct = (product: any) => {
   };
 };
 
+const resolveFilterSort = (orderby?: string, order?: string) => {
+  const safeOrderby = orderby === 'date' || orderby === 'price' ? orderby : null;
+  const safeOrder = order === 'asc' || order === 'desc' ? order : null;
+  if (!safeOrderby || !safeOrder) {
+    return { orderby: 'date', order: 'desc' };
+  }
+  return { orderby: safeOrderby, order: safeOrder };
+};
+
 export const fetchProductsWithFilters = async (
   categoryId: number,
   filters: ListingFilter[],
   page = 1,
   perPage = 12,
   lang: string,
+  orderby = 'date',
+  order = 'desc',
 ) => {
   if (!filters || filters.length === 0) {
     throw new Error(
@@ -204,12 +215,13 @@ export const fetchProductsWithFilters = async (
   const price = parsePriceFilter(filters);
   const attributeGroups = groupAttributeFilters(filters);
   const storeRoot = `${(process.env.REST_API || '').replace(/\/wc\/v3\/?$/i, '')}/wc/store/v1`;
+  const sort = resolveFilterSort(orderby, order);
   const params: Record<string, unknown> = {
     category: categoryId,
     page,
     per_page: perPage,
-    orderby: 'date',
-    order: 'desc',
+    orderby: sort.orderby,
+    order: sort.order,
     attribute_relation: 'and',
   };
 

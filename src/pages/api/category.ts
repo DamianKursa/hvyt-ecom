@@ -88,7 +88,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(200).json(result);
 
     } else if (action === 'fetchProductsWithFilters') {
-      const { categoryId, filters, page, perPage, lang } = req.query;
+      const { categoryId, filters, page, perPage, lang, orderby, order } = req.query;
       const catId = parsePositiveId(categoryId);
       if (!catId || !filters) {
         return res.status(400).json({ error: 'Valid categoryId and filters parameters are required' });
@@ -101,7 +101,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       } catch (e) {
         return res.status(400).json({ error: 'Invalid filters parameter. Must be valid JSON.' });
       }
-      const result = await fetchProductsWithFilters(catId, parsedFilters, pageNum, perPageNum, lang as string);
+      const result = await fetchProductsWithFilters(
+        catId,
+        parsedFilters,
+        pageNum,
+        perPageNum,
+        lang as string,
+        typeof orderby === 'string' ? orderby : 'date',
+        typeof order === 'string' ? order : 'desc',
+      );
       return res.status(200).json(result);
 
     } else if (action === 'fetchDefaultCategoryProducts') {

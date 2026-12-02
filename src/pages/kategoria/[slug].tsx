@@ -171,6 +171,12 @@ const parseListingStateFromQuery = (
   };
 };
 
+const LISTING_SORT: Record<string, { orderby: string; order: string }> = {
+  newest: { orderby: 'date', order: 'desc' },
+  pricehigh: { orderby: 'price', order: 'desc' },
+  pricelow: { orderby: 'price', order: 'asc' },
+};
+
 const fetcher = async (url: string) => {
   const res = await fetch(url);
   if (!res.ok) {
@@ -319,20 +325,15 @@ const CategoryPage = ({
 
   // Build dynamic SWR key based on filters, sorting, and page
   const buildApiEndpoint = () => {
+    const sortingParams = LISTING_SORT[sortingOption.key];
     if (activeFilters.length > 0) {
+      const sortQuery = sortingParams
+        ? `&orderby=${sortingParams.orderby}&order=${sortingParams.order}`
+        : '';
       return `/api/category?action=fetchProductsWithFilters&categoryId=${category.id}&filters=${encodeURIComponent(
         JSON.stringify(activeFilters),
-      )}&page=${currentPage}&perPage=12&lang=${currentLang}`;
-    } else if (sortingOption.key !== 'sort') {
-      const sortingMap: Record<string, { orderby: string; order: string }> = {
-        'newest': { orderby: 'date', order: 'desc' },
-        'pricehigh': { orderby: 'price', order: 'desc' },
-        'pricelow': { orderby: 'price', order: 'asc' },
-      };
-      const sortingParams = sortingMap[sortingOption.key] || {
-        orderby: 'menu_order',
-        order: 'asc',
-      };
+      )}&page=${currentPage}&perPage=12&lang=${currentLang}${sortQuery}`;
+    } else if (sortingParams) {
       return `/api/category?action=fetchSortedProducts&categoryId=${category.id}&orderby=${sortingParams.orderby}&order=${sortingParams.order}&page=${currentPage}&perPage=12&lang=${currentLang}`;
     } else {
       return `/api/category?action=fetchDefaultCategoryProducts&categoryId=${category.id}&page=${currentPage}&perPage=12&lang=${currentLang}`;
@@ -445,6 +446,9 @@ const CategoryPage = ({
         query[filter.name] = [filter.value];
       }
     });
+    if (sortingOption.key !== 'sort') {
+      query.sort = sortingOption.key;
+    }
     router.push({ pathname: router.pathname, query: { ...query, page: '1' } }, undefined, {
       shallow: true,
     });
