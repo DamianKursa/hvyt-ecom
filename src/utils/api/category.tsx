@@ -248,6 +248,30 @@ export const fetchProductsWithFilters = async (
   }
 };
 
+const fetchWooProductsInOrder = async (ids: number[], lang: string) => {
+  if (ids.length === 0) return [];
+
+  const wcResponse = await WooCommerceAPI.get('/products', {
+    params: {
+      include: ids.join(','),
+      orderby: 'include',
+      per_page: ids.length,
+      status: 'publish',
+      lang,
+      currency: getCurrencySlugByLocale(lang),
+    },
+  });
+
+  const byId = new Map<number, any>();
+  for (const product of wcResponse.data || []) {
+    byId.set(Number(product.id), product);
+  }
+
+  return ids
+    .map((id) => byId.get(id))
+    .filter((product): product is NonNullable<typeof product> => Boolean(product));
+};
+
 export const fetchDefaultCategoryProducts = async (
   categoryId: number,
   page = 1,
@@ -275,30 +299,8 @@ export const fetchDefaultCategoryProducts = async (
     : [];
   const totalProducts = Number(response.data?.total) || 0;
 
-  if (ids.length === 0) {
-    return { products: [], totalProducts };
-  }
-
-  const wcResponse = await WooCommerceAPI.get('/products', {
-    params: {
-      include: ids.join(','),
-      orderby: 'include',
-      per_page: ids.length,
-      status: 'publish',
-      lang,
-      currency: getCurrencySlugByLocale(lang),
-    },
-  });
-
-  const byId = new Map<number, any>();
-  for (const product of wcResponse.data || []) {
-    byId.set(Number(product.id), product);
-  }
-
   return {
-    products: ids
-      .map((id) => byId.get(id))
-      .filter((product): product is NonNullable<typeof product> => Boolean(product)),
+    products: await fetchWooProductsInOrder(ids, lang),
     totalProducts,
   };
 };
@@ -323,25 +325,15 @@ export const fetchSortedProducts = async (
     };
 
     const response = await CustomAPI.get('/sorted-products', { params });
+    const sortedProducts = Array.isArray(response.data?.products)
+      ? response.data.products
+      : [];
+    const ids = sortedProducts
+      .map((product: { id?: unknown }) => Number(product.id))
+      .filter((id: number) => Number.isFinite(id) && id > 0);
 
     return {
-      products: response.data.products.map((product: any) => ({
-        id: product.id,
-        name: product.name,
-        price: product.price,
-        slug: product.permalink.split('/').filter(Boolean).pop(),
-        images: [{ src: product.image }],
-        variations: [],
-        total_sales: Number(product.total_sales) || 0,
-        date_created:
-          product.date_created ||
-          product.date_gmt ||
-          product.date_created_gmt ||
-          product.date ||
-          product.created_date ||
-          product.created_at ||
-          null,
-      })),
+      products: await fetchWooProductsInOrder(ids, lang),
       totalProducts: response.data.total || 0,
     };
   } catch (error) {

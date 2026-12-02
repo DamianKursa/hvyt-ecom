@@ -58,40 +58,126 @@ interface ProductPreviewProps {
   alwaysShowIcons?: boolean;
 }
 
+const KNOB_ICON = '/icons/kolekcja/gałka.svg';
+const HANDLE_ICON = '/icons/kolekcja/uchwyt.svg';
+const EDGE_ICON = '/icons/kolekcja/krawedziowy.svg';
+const TBAR_ICON = '/icons/kolekcja/t-bar.svg';
+const DOOR_HANDLE_ICON = '/icons/kolekcja/klamka.svg';
+const HOOK_ICON = '/icons/kolekcja/wieszak.svg';
+
+const foldPolish = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/ł/g, 'l')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+type ProductAttribute = {
+  name?: string;
+  slug?: string;
+  options?: string[];
+  option?: string;
+};
+
+/** Rodzaj / Type values in Polish and English. */
+const RODZAJ_RULES: Array<{ test: RegExp; icon: string }> = [
+  { test: /(galk|knob)/, icon: KNOB_ICON },
+  { test: /t-bar/, icon: TBAR_ICON },
+  { test: /(krawedz|muszlow|\bedge\b|\bshell\b)/, icon: EDGE_ICON },
+  { test: /(reling|podluz|bar handle|cabinet handle)/, icon: HANDLE_ICON },
+];
+
 /**
- * Determines the product type icon based on the product slug or the "Rodzaj" attribute.
+ * When one product has several Rodzaj values, prefer the value named in the
+ * slug or title. Shape words come before the generic handle word.
+ */
+const RODZAJ_NAME_HINTS: Array<{ test: RegExp; icon: string }> = [
+  { test: /(krawedz|muszlow|\bedge\b|\bshell\b)/, icon: EDGE_ICON },
+  { test: /t-bar/, icon: TBAR_ICON },
+  { test: /(galk|knob)/, icon: KNOB_ICON },
+  {
+    test: /(uchwyt|reling|podluz|bar handle|cabinet handle|(^|[^a-z])handles?([^a-z]|$))/,
+    icon: HANDLE_ICON,
+  },
+];
+
+/** Door-handle and hook collections, only when Rodzaj / Type is missing. */
+const iconFromCollection = (value: string): string | null => {
+  const text = foldPolish(value);
+  if (/(klamk|door-handle|door handle)/.test(text)) return DOOR_HANDLE_ICON;
+  if (/(wieszak|(^|[^a-z])hooks?([^a-z]|$))/.test(text)) return HOOK_ICON;
+  return null;
+};
+
+/** Slug and name used when the attribute and the collection do not decide. */
+const iconFromFallback = (value: string): string | null => {
+  const text = foldPolish(value);
+  if (/(galk|knob)/.test(text)) return KNOB_ICON;
+  if (/t-bar/.test(text)) return TBAR_ICON;
+  if (/(krawedz|muszlow|\bedge\b|\bshell\b)/.test(text)) return EDGE_ICON;
+  if (/(uchwyt|(^|[^a-z])handles?([^a-z]|$))/.test(text)) return HANDLE_ICON;
+  return null;
+};
+
+/**
+ * Hover icon. Rodzaj / Type decides first, in Polish and English.
+ * Without that attribute, door handles and hooks match their collection.
+ * Slug and product name remain the last fallback.
  */
 const getProductTypeIcon = (product: Product): string | null => {
-  const slugLower = product.slug.toLowerCase();
-
-  const attributes = Array.isArray(product.attributes)
-    ? product.attributes
-    : Object.entries(product.attributes || {}).map(([key, value]) => ({
-      name: key.replace(/^pa_/, '').replace(/-/g, ' '), // Normalize attribute names
+  const rawAttributes = product.attributes;
+  const attributes: ProductAttribute[] = Array.isArray(rawAttributes)
+    ? rawAttributes
+    : Object.entries(rawAttributes || {}).map(([key, value]) => ({
+      name: key.replace(/^pa_/, '').replace(/-/g, ' '),
+      slug: key,
       options: (value as { options?: string[] })?.options || [],
       option: (value as { option?: string })?.option || '',
     }));
 
-  if (slugLower.includes('klamka')) return '/icons/kolekcja/klamka.svg';
-  if (slugLower.includes('wieszak')) return '/icons/kolekcja/wieszak.svg';
+  const rodzajAttr = attributes.find((attr) => {
+    const slug = foldPolish(attr.slug || '');
+    const name = foldPolish(attr.name || '');
+    return slug === 'pa_rodzaj' || slug === 'rodzaj' || name === 'rodzaj' || name === 'type';
+  });
 
-  // Look for the "Rodzaj" attribute
-  const rodzajAttr = attributes.find(
-    (attr) => attr.name.toLowerCase() === 'rodzaj',
+  const rodzajValues = [rodzajAttr?.option, ...(rodzajAttr?.options || [])].filter(
+    (value): value is string => Boolean(value),
   );
-  const value: string =
-    rodzajAttr?.options?.[0]?.toLowerCase() ||
-    rodzajAttr?.option?.toLowerCase() ||
-    '';
+  const rodzajMatches = rodzajValues
+    .map((value) => ({
+      value,
+      rule: RODZAJ_RULES.find((rule) => rule.test.test(foldPolish(value))),
+    }))
+    .filter((match): match is { value: string; rule: (typeof RODZAJ_RULES)[number] } =>
+      Boolean(match.rule),
+    );
 
-  if (value.includes('relingi')) return '/icons/kolekcja/uchwyt.svg';
-  if (value.includes('krawędziowe')) return '/icons/kolekcja/krawedziowy.svg';
-  if (value.includes('gałki')) return '/icons/kolekcja/gałka.svg';
-  if (value.includes('t-bar')) return '/icons/kolekcja/t-bar.svg';
-  if (value.includes('podluzne')) return '/icons/kolekcja/uchwyt.svg';
-  if (value.includes('muszlowe')) return '/icons/kolekcja/krawedziowy.svg';
+  if (rodzajMatches.length) {
+    const haystack = foldPolish(`${product.slug || ''} ${product.name || ''}`);
+    const icons = new Set(rodzajMatches.map((match) => match.rule.icon));
+    const hinted = RODZAJ_NAME_HINTS.find(
+      (hint) => icons.has(hint.icon) && hint.test.test(haystack),
+    );
+    if (hinted) return hinted.icon;
+    return rodzajMatches[0].rule.icon;
+  }
 
-  return slugLower.includes('uchwyt') ? '/icons/kolekcja/uchwyt.svg' : null;
+  const categories = (product as Product & {
+    categories?: Array<{ name?: string; slug?: string }>;
+  }).categories || [];
+  const description = [
+    product.slug,
+    product.name,
+    ...categories.map((category) => `${category?.slug || ''} ${category?.name || ''}`),
+  ].join(' ');
+
+  if (!rodzajAttr) {
+    const collectionIcon = iconFromCollection(description);
+    if (collectionIcon) return collectionIcon;
+  }
+
+  return iconFromFallback(`${product.slug || ''} ${product.name || ''}`);
 };
 
 const getProductColorSwatch = (product: Product): string | null => {
