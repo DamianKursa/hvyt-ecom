@@ -1,5 +1,6 @@
 // CartProvider.tsx
 import { getCurrencyByLocale } from '@/config/currencies';
+import { withFreshStock } from '@/lib/orderStock';
 import { deepCopy } from '@/utils/functions/functions';
 import { getCurrentLanguage, Language } from '@/utils/i18n/config';
 import { log } from 'console';
@@ -20,6 +21,7 @@ export interface Product {
   on_sale?: boolean;
   stock_status?: 'instock' | 'outofstock' | string;
   manage_stock?: boolean;
+  stock_quantity?: string | number | null;
   totalPrice: number;
   image: string;
   productId: number;
@@ -33,6 +35,9 @@ export interface Product {
     price: number;
     image?: { src: string };
     stock_quantity?: string | number | null;
+    manage_stock?: boolean;
+    in_stock?: boolean;
+    purchasable?: boolean;
     attributes: { name: string; option: string }[];
   }[];
   availableStock?: number;
@@ -99,6 +104,7 @@ interface CartContextProps {
     newUnitPrice: number,
     extras?: { regular_price?: number | string; sale_price?: number | string; on_sale?: boolean }
   ) => void;
+  refreshCartAvailability: () => Promise<void>;
   isUpdatingTranslations: boolean;
 }
 
@@ -143,6 +149,7 @@ export const CartContext = createContext<CartContextProps>({
   applyCoupon: () => { },
   removeCoupon: () => { },
   updateCartItemPrice: () => { },
+  refreshCartAvailability: async () => { },
   isUpdatingTranslations: false,
 });
 
@@ -152,6 +159,8 @@ export const CartProvider: React.FC<{ children: ReactNode }> = ({
   const [cart, setCart] = useState<Cart>(() => createEmptyCart());
   const [isUpdatingTranslations, setIsUpdatingTranslations] = useState(false);
   const prevLanguageRef = useRef<Language | null>(null);
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
 
   // const router = useRouter();
   const currentLanguage: Language = getCurrentLanguage();
@@ -497,6 +506,49 @@ export const CartProvider: React.FC<{ children: ReactNode }> = ({
     });
   };
 
+  // Ceny zostają z momentu dodania. Odświeżamy tylko stan, żeby koszyk zapamiętany
+  // w przeglądarce nie przepuszczał produktów, które w międzyczasie zeszły do zera.
+  const refreshCartAvailability = useCallback(async () => {
+    const products = cartRef.current.products;
+    if (!products.length) return;
+
+    const langById = new Map<number, string>();
+    for (const item of products) {
+      if (!langById.has(item.productId)) {
+        langById.set(item.productId, item.lang || currentLanguage);
+      }
+    }
+
+    const freshById = new Map<number, Parameters<typeof withFreshStock>[1]>();
+    await Promise.all(
+      Array.from(langById.entries()).map(async ([id, lang]) => {
+        try {
+          const response = await fetch(
+            `/api/product?id=${id}&lang=${encodeURIComponent(lang)}`,
+          );
+          if (!response.ok) return;
+          freshById.set(id, await response.json());
+        } catch (error) {
+          console.error(`Failed to refresh stock for product ${id}:`, error);
+        }
+      }),
+    );
+
+    if (freshById.size === 0) return;
+
+    setCart((prev) => {
+      let changed = false;
+      const nextProducts = prev.products.map((item) => {
+        const fresh = freshById.get(item.productId);
+        if (!fresh) return item;
+        changed = true;
+        return withFreshStock(item, fresh);
+      });
+      if (!changed) return prev;
+      return { ...prev, products: nextProducts };
+    });
+  }, [currentLanguage]);
+
   return (
     <CartContext.Provider
       value={{
@@ -509,6 +561,7 @@ export const CartProvider: React.FC<{ children: ReactNode }> = ({
         applyCoupon,
         removeCoupon,
         updateCartItemPrice,
+        refreshCartAvailability,
         isUpdatingTranslations,
       }}
     >

@@ -481,6 +481,8 @@ export const en: Translations = {
       },
       errors: {
         orderCreationFailed: 'An error occurred while placing your order. Please try again.',
+        outOfStock:
+          'The order cannot be placed. Not enough stock for: {names}. Go back to the cart and remove these items or reduce the quantity.',
         couponInvalid:
           'The discount code is inactive, expired, or cannot be applied. Remove it from the cart and try again.',
         shippingLoadFailed: 'Failed to load shipping methods.',

@@ -33,6 +33,7 @@ import {
   isCountrySelected,
 } from '@/utils/countryCode';
 import { isPaczkomatyMethod, isPunktyGlsMethod } from '@/utils/shippingMethods';
+import { useLiveCartStock } from '@/utils/hooks/useLiveCartStock';
 
 type StripeCheckoutTracking = {
   products: Array<{
@@ -139,7 +140,9 @@ const Checkout: React.FC = () => {
   const externalAnonId = useContext(ExternalIdContext);
   const { user } = useUserContext();
   const { cart } = useContext(CartContext);
+  const { unavailable, stockChecked } = useLiveCartStock();
   const {t, getPath, language} = useI18n();
+  const [orderError, setOrderError] = useState<string | null>(null);
 
   const toCountryCode = (country: string) => {
     if (language === 'en' && !isCountrySelected(country)) return '';
@@ -519,7 +522,19 @@ const Checkout: React.FC = () => {
       }
     } catch (error: any) {
       console.error('❌ Error creating order:', error);
-      const details = error?.response?.data?.details;
+      const data = error?.response?.data;
+      if (data?.error === 'out_of_stock') {
+        const names = (Array.isArray(data.items) ? data.items : [])
+          .map((item: { name?: string }) => item?.name)
+          .filter(Boolean)
+          .join(', ');
+        const message = t.checkout.errors.outOfStock.replace('{names}', names);
+        setOrderError(message);
+        alert(message);
+        return;
+      }
+
+      const details = data?.details;
       const detailsText =
         typeof details === 'string'
           ? details
@@ -539,6 +554,16 @@ const Checkout: React.FC = () => {
 
   const handleOrderSubmit = async () => {
     setOrderDisabled(true);
+    setOrderError(null);
+
+    if (!stockChecked || unavailable.length > 0) {
+      const names = unavailable.map((product) => product.name).join(', ');
+      if (names) {
+        setOrderError(t.checkout.errors.outOfStock.replace('{names}', names));
+      }
+      setOrderDisabled(false);
+      return;
+    }
 
     if (!isTermsChecked) {
       alert(
@@ -856,6 +881,15 @@ const Checkout: React.FC = () => {
     <Layout title="Hvyt | Checkout">
       <section className="container mx-auto px-4 md:px-0">
         <CartProgress />
+        {(orderError || unavailable.length > 0) && (
+          <div className="bg-red-600 text-white rounded-full py-3 px-4 mt-6">
+            {orderError ||
+              t.checkout.errors.outOfStock.replace(
+                '{names}',
+                unavailable.map((product) => product.name).join(', '),
+              )}
+          </div>
+        )}
 
         <div className="flex flex-col lg:flex-row gap-8 mt-8">
           <div className="md:w-8/12 bg-white p-6 rounded-2xl shadow-lg">
@@ -1025,7 +1059,13 @@ const Checkout: React.FC = () => {
                 totalProductsPrice={cart?.totalProductsPrice || 0}
                 onCheckout={handleOrderSubmit}
                 isCheckoutPage={true}
-                disabled={orderDisabled || !shippingMethod?.id || !shippingCostsReady}
+                disabled={
+                  orderDisabled ||
+                  !shippingMethod?.id ||
+                  !shippingCostsReady ||
+                  !stockChecked ||
+                  unavailable.length > 0
+                }
               />
             </div>
           </div>

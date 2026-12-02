@@ -8,95 +8,25 @@ import Link from 'next/link';
 import Bestsellers from '@/components/Index/Bestsellers.component';
 import { pushGTMEvent } from '@/utils/gtm';
 import { useI18n } from '@/utils/hooks/useI18n';
+import { purchasableQuantity, useLiveCartStock } from '@/utils/hooks/useLiveCartStock';
 
 const Koszyk: React.FC = () => {
   const {t} = useI18n();
-  const { cart, updateCartItem, removeCartItem, updateCartItemPrice } = useContext(CartContext);
+  const { cart, updateCartItem, removeCartItem } = useContext(CartContext);
+  const { unavailable, stockChecked } = useLiveCartStock();
   const [mounted, setMounted] = useState(false);
   const [variationMessage, setVariationMessage] = useState<string | null>(null);
   const [cartErrorMessage, setCartErrorMessage] = useState<string | null>(null);
 
-  // Helpers to compute real stock for the currently selected variant (based on cart item attributes)
-  const normalize = (s: unknown) =>
-    typeof s === 'string' ? s.replace(/[\s-]+/g, '').toLowerCase() : '';
-
-  const isInStock = (product: any) => {
-    return product.stock_status === 'instock';
-  };
-
-  const computeAvailableStock = (p: Product): number => {
-    const variations = (((p as any).baselinker_variations) || []) as Array<any>;
-    const hasVariations = Array.isArray(variations) && variations.length > 0;
-
-    if (hasVariations) {
-      const selectedAttrs = ((((p as any).attributes) || {}) as Record<string, string>);
-
-      const matched = variations.find(v =>
-        Array.isArray(v.attributes) &&
-        v.attributes.every((a: any) => normalize(selectedAttrs[a.name]) === normalize(a.option))
-      );
-
-      if (matched) {
-        const sq = (matched as any).stock_quantity;
-        if (sq !== null && sq !== '' && !Number.isNaN(Number(sq))) {
-          return Number(sq);
-        }
-      }
-
-      const productSQ = (p as any).stock_quantity;
-      if (productSQ !== undefined && productSQ !== null && productSQ !== '' && !Number.isNaN(Number(productSQ))) {
-        return Number(productSQ);
-      }
-
-      return variations.reduce((sum: number, v: any) => {
-        const q = v?.stock_quantity;
-        return sum + (q !== null && q !== '' && !Number.isNaN(Number(q)) ? Number(q) : 0);
-      }, 0);
-    }
-
-    // SIMPLE PRODUCT: strictly use stock_quantity
-    const simpleSQ = (p as any).availableStock ?? (p as any).stock_quantity;
-    return Number(simpleSQ ?? 0);
-  };
-
-  const toNum = (v: any) => {
-    if (typeof v === 'number') return v;
-    const s = String(v ?? '').replace(/[^\d.,-]/g, '').replace(',', '.');
-    const n = Number(s);
-    return Number.isFinite(n) ? n : NaN;
-  };
-
   /**
    * UWAGA: Synchronizacja cen z serwera została WYŁĄCZONA dla wielojęzyczności.
-   * 
+   *
    * Problem: Poprzednia implementacja pobierała ceny z API bez parametru `lang`,
    * co powodowało nadpisywanie cen EUR na PLN (domyślne dla serwera).
-   * 
-   * Przykład: Produkt dodany w EN (7 EUR) był aktualizowany do 29 PLN,
-   * ponieważ API zwracało ceny w domyślnej walucie (PLN).
-   * 
-   * Rozwiązanie: Ceny produktów są już poprawne w momencie dodania do koszyka
-   * (zapisane z właściwą walutą i językiem w polach currency, currencySymbol, lang).
-   * NIE powinny być automatycznie aktualizowane, ponieważ każdy produkt może być
-   * w innej walucie.
-   * 
-   * Jeśli w przyszłości potrzebna będzie synchronizacja cen, należy:
-   * 1. Przekazać `lang` z każdego produktu do API
-   * 2. NIE nadpisywać pól currency, currencySymbol, lang
-   * 3. Aktualizować tylko dostępność/stan magazynowy
+   *
+   * Ceny zostają z momentu dodania do koszyka. Odświeżany jest tylko stan magazynowy
+   * (`useLiveCartStock`), żeby zapamiętany koszyk nie przepuścił produktu ze stanem 0.
    */
-  const syncCartPricesFromServer = async (): Promise<void> => {
-    // WYŁĄCZONE - ceny nie są synchronizowane aby zachować wielojęzyczność
-    // Ceny zostały zapisane z poprawnymi walutami przy dodaniu do koszyka
-    console.log('[Cart] Price sync disabled for multi-currency support');
-    return;
-  };
-
-  useEffect(() => {
-    // Sync wyłączony - zachowujemy oryginalne ceny z momentu dodania produktu
-    // syncCartPricesFromServer();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cart?.products?.length]);
 
   useEffect(() => {
     setMounted(true);
@@ -116,29 +46,22 @@ const Koszyk: React.FC = () => {
   }, [cart]);
 
   // --- Compute invalid items and update error banner accordingly ---
-  const invalidItems = React.useMemo(() => {
-    if (!cart || !cart.products) return [] as Product[];
-    return cart.products.filter((p: Product) => {
-      const currentStock = computeAvailableStock(p);
-      return currentStock <= 0 || p.qty > currentStock;
-    });
-  }, [cart]);
-
   useEffect(() => {
-    if (invalidItems.length > 0) {
-      const names = invalidItems.map((p: Product) => `„${p.name}”`).join(', ');
+    if (!stockChecked) return;
+    if (unavailable.length > 0) {
+      const names = unavailable.map((p: Product) => `„${p.name}”`).join(', ');
       setCartErrorMessage(t.cart.errors.availabilityOrQuantity.replace('{names}', names));
     } else if (cartErrorMessage) {
       setCartErrorMessage(null);
     }
-  }, [invalidItems]);
+  }, [unavailable, stockChecked]);
 
   if (!mounted) return <div>Loading...</div>;
 
   const handleIncreaseQuantity = (product: Product) => {
-    const currentStock = computeAvailableStock(product);
+    const currentStock = purchasableQuantity(product);
 
-    if (currentStock <= 0) {
+    if (currentStock !== null && currentStock <= 0) {
       const hasVariations = Array.isArray(((product as any).baselinker_variations) || []) && ((product as any).baselinker_variations || []).length > 0;
       if (hasVariations) {
         setCartErrorMessage(t.cart.errors.variantUnavailable.replace('{product}', product.name));
@@ -148,7 +71,7 @@ const Koszyk: React.FC = () => {
       return;
     }
 
-    if (product.qty >= currentStock) {
+    if (currentStock !== null && product.qty >= currentStock) {
       console.log(`Reached maximum stock for ${product.name}`);
       setCartErrorMessage(t.cart.errors.maxQuantity.replace('{count}', currentStock.toString()).replace('{product}', product.name));
       return;
@@ -181,7 +104,7 @@ const Koszyk: React.FC = () => {
 
   const handleCheckout = () => {
     if (!cart || !cart.products) return;
-    if (invalidItems.length > 0) {
+    if (unavailable.length > 0 || !stockChecked) {
       // Error banner is already set in the effect above; just hard-block here.
       return;
     }
@@ -262,7 +185,7 @@ const Koszyk: React.FC = () => {
               <CartSummary
                 totalProductsPrice={cart?.totalProductsPrice || 0}
                 onCheckout={handleCheckout}
-                disabled={invalidItems.length > 0}
+                disabled={unavailable.length > 0 || !stockChecked}
               />
             </div>
           </div>

@@ -483,6 +483,8 @@ export const pl = {
       },
       errors: {
         orderCreationFailed: 'Wystąpił błąd podczas składania zamówienia. Spróbuj ponownie.',
+        outOfStock:
+          'Nie można złożyć zamówienia. Brak wystarczającej ilości na stanie: {names}. Wróć do koszyka i usuń te pozycje albo zmniejsz ilość.',
         couponInvalid:
           'Kod rabatowy jest nieaktywny, wygasł lub nie może zostać zastosowany. Usuń go z koszyka i spróbuj ponownie.',
         shippingLoadFailed: 'Nie udało się załadować metod dostawy.',
