@@ -6,6 +6,7 @@ import { useI18n } from '@/utils/hooks/useI18n';
 interface CartItemsProps {
   onIncreaseQuantity: (product: Product) => void;
   onDecreaseQuantity: (product: Product) => void;
+  onSetQuantity?: (product: Product, quantity: number) => void;
   onRemoveItem: (product: Product) => void;
   onVariationChange?: (productName: string) => void;
 }
@@ -13,6 +14,7 @@ interface CartItemsProps {
 const CartItems: React.FC<CartItemsProps> = ({
   onIncreaseQuantity,
   onDecreaseQuantity,
+  onSetQuantity,
   onRemoveItem,
   onVariationChange,
 }) => {
@@ -45,6 +47,7 @@ const CartItems: React.FC<CartItemsProps> = ({
             product={product}
             onIncreaseQuantity={onIncreaseQuantity}
             onDecreaseQuantity={onDecreaseQuantity}
+            onSetQuantity={onSetQuantity}
             onRemoveItem={onRemoveItem}
             onVariationChange={onVariationChange}
           />

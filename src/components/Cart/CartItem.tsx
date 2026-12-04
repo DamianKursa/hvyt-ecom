@@ -11,6 +11,7 @@ interface CartItemProps {
   product: Product;
   onIncreaseQuantity?: (product: Product) => void;
   onDecreaseQuantity?: (product: Product) => void;
+  onSetQuantity?: (product: Product, quantity: number) => void;
   onRemoveItem?: (product: Product) => void;
   onVariationChange?: (productName: string) => void;
 }
@@ -25,6 +26,7 @@ const CartItem: React.FC<CartItemProps> = ({
   product,
   onIncreaseQuantity,
   onDecreaseQuantity,
+  onSetQuantity,
   onRemoveItem,
   onVariationChange,
 }) => {
@@ -193,6 +195,11 @@ const CartItem: React.FC<CartItemProps> = ({
                 quantity={product.qty}
                 onIncrease={() => onIncreaseQuantity(product)}
                 onDecrease={() => onDecreaseQuantity(product)}
+                onChange={
+                  onSetQuantity
+                    ? (quantity) => onSetQuantity(product, quantity)
+                    : undefined
+                }
               />
             </div>
           )}
@@ -240,6 +247,11 @@ const CartItem: React.FC<CartItemProps> = ({
                 }
                 onDecrease={() =>
                   onDecreaseQuantity && onDecreaseQuantity(product)
+                }
+                onChange={
+                  onSetQuantity
+                    ? (quantity) => onSetQuantity(product, quantity)
+                    : undefined
                 }
                 className={isKoszykPage ? 'w-[130px] p-0' : undefined}
               />

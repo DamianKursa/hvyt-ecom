@@ -299,6 +299,7 @@ export const en: Translations = {
         outOfStock: 'Product "{product}" is out of stock.',
         variantUnavailable: 'Selected variant for "{product}" is unavailable. Change the variant to continue.',
         maxQuantity: 'Cannot add more than {count} pcs. for {product}.',
+        exceedsStock: 'You cannot add more products than are available in stock.',
         loadingError: 'An error occurred. Please try again later.',
         availabilityOrQuantity: 'Some items are out of stock or exceed stock: {names}. Please change variant or quantity to continue.',        
       },

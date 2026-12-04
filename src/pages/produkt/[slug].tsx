@@ -487,9 +487,7 @@ const ProductPage = () => {
           quantity,
           availableStock,
         );
-        setValidationError(
-          'Nie można dodać więcej produktów niż dostępne w magazynie.',
-        );
+        setValidationError(t.cart.errors.exceedsStock);
         return;
       }
       dispatch({ type: 'SET_QUANTITY', payload: quantity + 1 });
@@ -497,6 +495,20 @@ const ProductPage = () => {
       if (validationError) setValidationError(null);
       dispatch({ type: 'SET_QUANTITY', payload: Math.max(1, quantity - 1) });
     }
+  };
+
+  const handleQuantitySet = (nextQuantity: number) => {
+    const requested = Math.max(1, Math.floor(nextQuantity));
+    if (requested > availableStock) {
+      setValidationError(t.cart.errors.exceedsStock);
+      dispatch({
+        type: 'SET_QUANTITY',
+        payload: availableStock >= 1 ? availableStock : quantity,
+      });
+      return;
+    }
+    if (validationError) setValidationError(null);
+    dispatch({ type: 'SET_QUANTITY', payload: requested });
   };
 
   const handleAddToCart = () => {
@@ -514,9 +526,7 @@ const ProductPage = () => {
         quantity,
         availableStock,
       );
-      setValidationError(
-        'Nie można dodać więcej produktów niż dostępne w magazynie.',
-      );
+      setValidationError(t.cart.errors.exceedsStock);
       return;
     }
 
@@ -959,6 +969,7 @@ const ProductPage = () => {
                       quantity={quantity}
                       onIncrease={() => handleQuantityChange('increase')}
                       onDecrease={() => handleQuantityChange('decrease')}
+                      onChange={handleQuantitySet}
                     />
                   </div>
                 </>
@@ -968,6 +979,7 @@ const ProductPage = () => {
                     quantity={quantity}
                     onIncrease={() => handleQuantityChange('increase')}
                     onDecrease={() => handleQuantityChange('decrease')}
+                    onChange={handleQuantitySet}
                   />
                 </div>
               )}

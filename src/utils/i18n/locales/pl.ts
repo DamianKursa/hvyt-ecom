@@ -300,6 +300,7 @@ export const pl = {
         outOfStock: 'Produkt "{product}" jest niedostępny.',
         variantUnavailable: 'Wariant wybrany dla "{product}" jest niedostępny. Zmień wariant, aby kontynuować.',
         maxQuantity: 'Nie można dodać więcej niż {count} szt. dla {product}.',
+        exceedsStock: 'Nie można dodać więcej produktów niż dostępne w magazynie.',
         loadingError: 'Wystąpił błąd. Spróbuj ponownie później.',
         availabilityOrQuantity: 'Niektóre pozycje są niedostępne lub przekraczają stan: {names}. Zmień wariant lub ilość, aby kontynuować.',
       },

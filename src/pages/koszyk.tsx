@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import Layout from '@/components/Layout/Layout.component';
 import { CartContext, Product } from '@/stores/CartProvider';
 import CartProgress from '@/components/Cart/CartProgress';
@@ -15,6 +15,7 @@ const Koszyk: React.FC = () => {
   const [mounted, setMounted] = useState(false);
   const [variationMessage, setVariationMessage] = useState<string | null>(null);
   const [cartErrorMessage, setCartErrorMessage] = useState<string | null>(null);
+  const cartErrorSource = useRef<'availability' | 'quantity' | null>(null);
 
   // Helpers to compute real stock for the currently selected variant (based on cart item attributes)
   const normalize = (s: unknown) =>
@@ -127,13 +128,29 @@ const Koszyk: React.FC = () => {
   useEffect(() => {
     if (invalidItems.length > 0) {
       const names = invalidItems.map((p: Product) => `„${p.name}”`).join(', ');
+      cartErrorSource.current = 'availability';
       setCartErrorMessage(t.cart.errors.availabilityOrQuantity.replace('{names}', names));
-    } else if (cartErrorMessage) {
+      return;
+    }
+
+    if (cartErrorSource.current === 'availability') {
+      cartErrorSource.current = null;
       setCartErrorMessage(null);
     }
-  }, [invalidItems]);
+  }, [invalidItems, t]);
 
   if (!mounted) return <div>Loading...</div>;
+
+  const showQuantityError = (message: string) => {
+    cartErrorSource.current = 'quantity';
+    setCartErrorMessage(message);
+  };
+
+  const clearQuantityError = () => {
+    if (cartErrorSource.current !== 'quantity') return;
+    cartErrorSource.current = null;
+    setCartErrorMessage(null);
+  };
 
   const handleIncreaseQuantity = (product: Product) => {
     const currentStock = computeAvailableStock(product);
@@ -141,27 +158,55 @@ const Koszyk: React.FC = () => {
     if (currentStock <= 0) {
       const hasVariations = Array.isArray(((product as any).baselinker_variations) || []) && ((product as any).baselinker_variations || []).length > 0;
       if (hasVariations) {
-        setCartErrorMessage(t.cart.errors.variantUnavailable.replace('{product}', product.name));
+        showQuantityError(t.cart.errors.variantUnavailable.replace('{product}', product.name));
       } else {
-        setCartErrorMessage(t.cart.errors.outOfStock.replace('{product}', product.name));
+        showQuantityError(t.cart.errors.outOfStock.replace('{product}', product.name));
       }
       return;
     }
 
     if (product.qty >= currentStock) {
       console.log(`Reached maximum stock for ${product.name}`);
-      setCartErrorMessage(t.cart.errors.maxQuantity.replace('{count}', currentStock.toString()).replace('{product}', product.name));
+      showQuantityError(t.cart.errors.maxQuantity.replace('{count}', currentStock.toString()).replace('{product}', product.name));
       return;
     }
 
-    if (cartErrorMessage) setCartErrorMessage(null);
+    clearQuantityError();
     updateCartItem(product.cartKey, product.qty + 1);
   };
 
   const handleDecreaseQuantity = (product: Product) => {
     if (product.qty > 1) {
-      if (cartErrorMessage) setCartErrorMessage(null);
+      clearQuantityError();
       updateCartItem(product.cartKey, product.qty - 1);
+    }
+  };
+
+  const handleSetQuantity = (product: Product, quantity: number) => {
+    const requested = Math.max(1, Math.floor(quantity));
+    const currentStock = computeAvailableStock(product);
+
+    if (currentStock <= 0) {
+      const hasVariations = Array.isArray(((product as any).baselinker_variations) || []) && ((product as any).baselinker_variations || []).length > 0;
+      if (hasVariations) {
+        showQuantityError(t.cart.errors.variantUnavailable.replace('{product}', product.name));
+      } else {
+        showQuantityError(t.cart.errors.outOfStock.replace('{product}', product.name));
+      }
+      return;
+    }
+
+    if (requested > currentStock) {
+      showQuantityError(t.cart.errors.maxQuantity.replace('{count}', currentStock.toString()).replace('{product}', product.name));
+      if (product.qty !== currentStock) {
+        updateCartItem(product.cartKey, currentStock);
+      }
+      return;
+    }
+
+    clearQuantityError();
+    if (product.qty !== requested) {
+      updateCartItem(product.cartKey, requested);
     }
   };
 
@@ -253,6 +298,7 @@ const Koszyk: React.FC = () => {
               <CartItems
                 onIncreaseQuantity={handleIncreaseQuantity}
                 onDecreaseQuantity={handleDecreaseQuantity}
+                onSetQuantity={handleSetQuantity}
                 onRemoveItem={handleRemoveItem}
                 onVariationChange={(name: string) => {
                   setVariationMessage(t.cart.messages.variationChanged.replace('{name}', name));
