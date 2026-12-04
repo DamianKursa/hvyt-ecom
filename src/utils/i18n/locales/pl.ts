@@ -670,7 +670,7 @@ export const pl = {
       highestPrice: 'Najwyższa cena',
       lowestPrice: 'Najniższa cena',
       sorting: 'Sortowanie',
-      defaultSorting: 'Domyślne',
+      defaultSorting: 'Polecane',
       choose: 'Wybierz',
       apply: 'Zastosuj',
       show: 'Pokaż',
