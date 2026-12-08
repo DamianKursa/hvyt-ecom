@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: HVYT Category Default Sort
- * Description: Default category order: about 60% best sellers and 40% newest products, interleaved per page. Out of stock goes last. The order is cached for 30 days.
+ * Description: Recommended category order: products sold in the last 100 days, plus enough newest products to make a 60/40 mix, then the rest by total sales. Out of stock goes last. Cached for 30 days.
  */
 
 if (!defined('ABSPATH')) {
@@ -83,7 +83,7 @@ function hvyt_cat_sort_rest(WP_REST_Request $request) {
  * @return array{ids: int[], sales_basis: string}
  */
 function hvyt_cat_sort_cached_order(int $category_id, string $lang): array {
-    $cache_key = 'hvyt_cat_default_v1_' . ($lang !== '' ? $lang : 'default') . '_' . $category_id;
+    $cache_key = 'hvyt_cat_default_v2_' . ($lang !== '' ? $lang : 'default') . '_' . $category_id;
     $cached = get_transient($cache_key);
     if (is_array($cached) && isset($cached['ids']) && is_array($cached['ids'])) {
         return [
@@ -137,19 +137,19 @@ function hvyt_cat_sort_build_order(int $category_id, string $lang): array {
     foreach ($product_ids as $product_id) {
         $original = $original_of[$product_id];
         $row = $meta[$product_id] ?? ['date' => '0000-00-00 00:00:00', 'sales' => 0, 'stock' => 'instock'];
+        $lifetime = max((int) $row['sales'], (int) ($meta[$original]['sales'] ?? 0));
+        $recent = 0.0;
         if ($sales_basis === 'last_100_days') {
-            $score = max(
+            $recent = max(
                 (float) ($recent_sales[$product_id] ?? 0),
                 (float) ($recent_sales[$original] ?? 0)
             );
-        } else {
-            $original_sales = (int) ($meta[$original]['sales'] ?? 0);
-            $score = (float) max((int) $row['sales'], $original_sales);
         }
 
         $item = [
             'id' => $product_id,
-            'score' => $score,
+            'recent' => $recent,
+            'lifetime' => $lifetime,
             'date' => (string) $row['date'],
         ];
         if (($row['stock'] ?? 'instock') === 'outofstock') {
@@ -161,8 +161,8 @@ function hvyt_cat_sort_build_order(int $category_id, string $lang): array {
 
     $seed = random_int(1, 2147483646);
     $ordered = array_merge(
-        hvyt_cat_sort_shuffle_pages(hvyt_cat_sort_interleave($in_stock), $seed),
-        hvyt_cat_sort_shuffle_pages(hvyt_cat_sort_interleave($out_of_stock), $seed + 7919)
+        hvyt_cat_sort_shuffle_pages(hvyt_cat_sort_compose($in_stock, $sales_basis === 'last_100_days'), $seed),
+        hvyt_cat_sort_shuffle_pages(hvyt_cat_sort_ids_by_lifetime($out_of_stock), $seed + 7919)
     );
 
     return [
@@ -457,20 +457,31 @@ function hvyt_cat_sort_chunked_map(array $product_ids, callable $query): ?array 
 }
 
 /**
- * Every product is kept once. Slots follow bestseller, newest, bestseller, newest, bestseller (3/5 and 2/5).
+ * Recommended block, then everyone else.
+ * Bestsellers are products sold in the last 100 days, most sold first.
+ * Newest additions are sized so bestsellers are 60% of that block and newest are 40%.
+ * A product already in the bestseller list is not picked again as new.
+ * The remainder is ordered by lifetime total_sales.
  *
- * @param array<int, array{id: int, score: float, date: string}> $items
+ * Without a 100-day sales history the whole list falls back to total_sales.
+ *
+ * @param array<int, array{id: int, recent: float, lifetime: int, date: string}> $items
  * @return int[]
  */
-function hvyt_cat_sort_interleave(array $items): array {
+function hvyt_cat_sort_compose(array $items, bool $use_recent_sales): array {
     if (!$items) {
         return [];
     }
+    if (!$use_recent_sales) {
+        return hvyt_cat_sort_ids_by_lifetime($items);
+    }
 
-    $by_sales = $items;
-    usort($by_sales, function (array $a, array $b): int {
-        if ($a['score'] !== $b['score']) {
-            return $a['score'] < $b['score'] ? 1 : -1;
+    $bestsellers = array_values(array_filter($items, function (array $item): bool {
+        return $item['recent'] > 0;
+    }));
+    usort($bestsellers, function (array $a, array $b): int {
+        if ($a['recent'] !== $b['recent']) {
+            return $a['recent'] < $b['recent'] ? 1 : -1;
         }
         if ($a['date'] !== $b['date']) {
             return strcmp($b['date'], $a['date']);
@@ -478,27 +489,59 @@ function hvyt_cat_sort_interleave(array $items): array {
         return $a['id'] <=> $b['id'];
     });
 
-    $by_date = $items;
-    usort($by_date, function (array $a, array $b): int {
+    $bestseller_ids = [];
+    foreach ($bestsellers as $item) {
+        $bestseller_ids[(int) $item['id']] = true;
+    }
+
+    $newest_pool = array_values(array_filter($items, function (array $item) use ($bestseller_ids): bool {
+        return !isset($bestseller_ids[(int) $item['id']]);
+    }));
+    usort($newest_pool, function (array $a, array $b): int {
         if ($a['date'] !== $b['date']) {
             return strcmp($b['date'], $a['date']);
         }
         return $b['id'] <=> $a['id'];
     });
 
+    $newest_count = (int) round(count($bestsellers) * 40 / 60);
+    $newest = array_slice($newest_pool, 0, $newest_count);
+
+    $picked = $bestseller_ids;
+    foreach ($newest as $item) {
+        $picked[(int) $item['id']] = true;
+    }
+    $rest = array_values(array_filter($items, function (array $item) use ($picked): bool {
+        return !isset($picked[(int) $item['id']]);
+    }));
+
+    return array_merge(
+        hvyt_cat_sort_interleave_ids($bestsellers, $newest),
+        hvyt_cat_sort_ids_by_lifetime($rest)
+    );
+}
+
+/**
+ * Mix the recommended queues as bestseller, newest, bestseller, newest, bestseller.
+ *
+ * @param array<int, array{id: int}> $bestsellers
+ * @param array<int, array{id: int}> $newest
+ * @return int[]
+ */
+function hvyt_cat_sort_interleave_ids(array $bestsellers, array $newest): array {
     $sales_ids = array_map(function (array $item): int {
         return (int) $item['id'];
-    }, $by_sales);
+    }, $bestsellers);
     $newest_ids = array_map(function (array $item): int {
         return (int) $item['id'];
-    }, $by_date);
+    }, $newest);
 
     $pattern = ['sales', 'new', 'sales', 'new', 'sales'];
     $sales_index = 0;
     $newest_index = 0;
     $used = [];
     $result = [];
-    $limit = count($sales_ids);
+    $limit = count($sales_ids) + count($newest_ids);
 
     while (count($result) < $limit) {
         $prefer_sales = $pattern[count($result) % 5] === 'sales';
@@ -516,14 +559,27 @@ function hvyt_cat_sort_interleave(array $items): array {
         $result[] = $id;
     }
 
-    foreach ($sales_ids as $id) {
-        if (!isset($used[$id])) {
-            $used[$id] = true;
-            $result[] = $id;
-        }
-    }
-
     return $result;
+}
+
+/**
+ * @param array<int, array{id: int, lifetime: int, date: string}> $items
+ * @return int[]
+ */
+function hvyt_cat_sort_ids_by_lifetime(array $items): array {
+    usort($items, function (array $a, array $b): int {
+        if ($a['lifetime'] !== $b['lifetime']) {
+            return $a['lifetime'] < $b['lifetime'] ? 1 : -1;
+        }
+        if ($a['date'] !== $b['date']) {
+            return strcmp($b['date'], $a['date']);
+        }
+        return $a['id'] <=> $b['id'];
+    });
+
+    return array_map(function (array $item): int {
+        return (int) $item['id'];
+    }, $items);
 }
 
 /**
