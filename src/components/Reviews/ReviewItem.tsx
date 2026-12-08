@@ -167,7 +167,7 @@ const ReviewItem = ({ review }: { review: Review }) => {
             </span>
           ))}
         </div>
-        <span className="text-[20px] leading-none text-black">{review.rating}/5</span>
+        <span className="text-[20px] leading-none text-black mt-[2px]">{review.rating}/5</span>
       </div>
 
       <div className="text-[16px] leading-[24px] text-black">
