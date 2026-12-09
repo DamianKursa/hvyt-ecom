@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: HVYT Category Default Sort
- * Description: Recommended category order: products sold in the last 100 days, plus enough newest products to make a 60/40 mix, then the rest by total sales. Out of stock goes last. Cached for 30 days.
+ * Description: Recommended category order: products sold in the last 100 days, plus enough newest products to make a 60/40 mix, then the rest by date added. Out of stock goes last. Cached for 30 days.
  */
 
 if (!defined('ABSPATH')) {
@@ -83,12 +83,12 @@ function hvyt_cat_sort_rest(WP_REST_Request $request) {
  * @return array{ids: int[], sales_basis: string}
  */
 function hvyt_cat_sort_cached_order(int $category_id, string $lang): array {
-    $cache_key = 'hvyt_cat_default_v2_' . ($lang !== '' ? $lang : 'default') . '_' . $category_id;
+    $cache_key = 'hvyt_cat_default_v3_' . ($lang !== '' ? $lang : 'default') . '_' . $category_id;
     $cached = get_transient($cache_key);
     if (is_array($cached) && isset($cached['ids']) && is_array($cached['ids'])) {
         return [
             'ids' => array_map('intval', $cached['ids']),
-            'sales_basis' => (string) ($cached['sales_basis'] ?? 'total_sales'),
+            'sales_basis' => (string) ($cached['sales_basis'] ?? 'date'),
         ];
     }
 
@@ -108,7 +108,7 @@ function hvyt_cat_sort_cached_order(int $category_id, string $lang): array {
 function hvyt_cat_sort_build_order(int $category_id, string $lang): array {
     $product_ids = hvyt_cat_sort_category_product_ids($category_id, $lang);
     if (!$product_ids) {
-        return ['ids' => [], 'sales_basis' => 'total_sales'];
+        return ['ids' => [], 'sales_basis' => 'date'];
     }
 
     $default_lang = apply_filters('wpml_default_language', null);
@@ -130,14 +130,13 @@ function hvyt_cat_sort_build_order(int $category_id, string $lang): array {
 
     $meta = hvyt_cat_sort_product_meta(array_values(array_unique($score_ids)));
     $recent_sales = hvyt_cat_sort_recent_sales(array_values(array_unique($score_ids)));
-    $sales_basis = is_array($recent_sales) ? 'last_100_days' : 'total_sales';
+    $sales_basis = is_array($recent_sales) ? 'last_100_days' : 'date';
 
     $in_stock = [];
     $out_of_stock = [];
     foreach ($product_ids as $product_id) {
         $original = $original_of[$product_id];
-        $row = $meta[$product_id] ?? ['date' => '0000-00-00 00:00:00', 'sales' => 0, 'stock' => 'instock'];
-        $lifetime = max((int) $row['sales'], (int) ($meta[$original]['sales'] ?? 0));
+        $row = $meta[$product_id] ?? ['date' => '0000-00-00 00:00:00', 'stock' => 'instock'];
         $recent = 0.0;
         if ($sales_basis === 'last_100_days') {
             $recent = max(
@@ -149,7 +148,6 @@ function hvyt_cat_sort_build_order(int $category_id, string $lang): array {
         $item = [
             'id' => $product_id,
             'recent' => $recent,
-            'lifetime' => $lifetime,
             'date' => (string) $row['date'],
         ];
         if (($row['stock'] ?? 'instock') === 'outofstock') {
@@ -162,7 +160,7 @@ function hvyt_cat_sort_build_order(int $category_id, string $lang): array {
     $seed = random_int(1, 2147483646);
     $ordered = array_merge(
         hvyt_cat_sort_shuffle_pages(hvyt_cat_sort_compose($in_stock, $sales_basis === 'last_100_days'), $seed),
-        hvyt_cat_sort_shuffle_pages(hvyt_cat_sort_ids_by_lifetime($out_of_stock), $seed + 7919)
+        hvyt_cat_sort_shuffle_pages(hvyt_cat_sort_ids_by_date($out_of_stock), $seed + 7919)
     );
 
     return [
@@ -222,7 +220,7 @@ function hvyt_cat_sort_category_product_ids(int $category_id, string $lang): arr
 
 /**
  * @param int[] $product_ids
- * @return array<int, array{date: string, sales: int, stock: string}>
+ * @return array<int, array{date: string, stock: string}>
  */
 function hvyt_cat_sort_product_meta(array $product_ids): array {
     global $wpdb;
@@ -240,37 +238,24 @@ function hvyt_cat_sort_product_meta(array $product_ids): array {
         foreach ($posts as $post) {
             $rows[(int) $post->ID] = [
                 'date' => (string) $post->post_date,
-                'sales' => 0,
                 'stock' => 'instock',
-                'has_total_sales' => false,
             ];
         }
 
         $meta_rows = $wpdb->get_results($wpdb->prepare(
-            "SELECT post_id, meta_key, meta_value
+            "SELECT post_id, meta_value
              FROM {$wpdb->postmeta}
              WHERE post_id IN ($placeholders)
-               AND meta_key IN ('total_sales', '_total_sales', '_stock_status')",
+               AND meta_key = '_stock_status'",
             $chunk
         ));
         foreach ($meta_rows as $meta) {
             $id = (int) $meta->post_id;
-            if (!isset($rows[$id])) {
+            if (!isset($rows[$id]) || $meta->meta_value === '') {
                 continue;
             }
-            if ($meta->meta_key === '_stock_status' && $meta->meta_value !== '') {
-                $rows[$id]['stock'] = (string) $meta->meta_value;
-            } elseif ($meta->meta_key === 'total_sales') {
-                $rows[$id]['sales'] = (int) $meta->meta_value;
-                $rows[$id]['has_total_sales'] = true;
-            } elseif ($meta->meta_key === '_total_sales' && !$rows[$id]['has_total_sales']) {
-                $rows[$id]['sales'] = (int) $meta->meta_value;
-            }
+            $rows[$id]['stock'] = (string) $meta->meta_value;
         }
-    }
-
-    foreach ($rows as $id => $row) {
-        unset($rows[$id]['has_total_sales']);
     }
 
     return $rows;
@@ -278,7 +263,7 @@ function hvyt_cat_sort_product_meta(array $product_ids): array {
 
 /**
  * Units sold in the last 100 days, keyed by product id.
- * Null means the sales history could not be read and the caller must use total_sales.
+ * Null means the sales history could not be read and the caller orders by date added.
  *
  * @param int[] $product_ids
  * @return array<int, float>|null
@@ -461,11 +446,11 @@ function hvyt_cat_sort_chunked_map(array $product_ids, callable $query): ?array 
  * Bestsellers are products sold in the last 100 days, most sold first.
  * Newest additions are sized so bestsellers are 60% of that block and newest are 40%.
  * A product already in the bestseller list is not picked again as new.
- * The remainder is ordered by lifetime total_sales.
+ * The remainder is ordered by date added, newest first.
  *
- * Without a 100-day sales history the whole list falls back to total_sales.
+ * Without a 100-day sales history the whole in-stock list is ordered by date added.
  *
- * @param array<int, array{id: int, recent: float, lifetime: int, date: string}> $items
+ * @param array<int, array{id: int, recent: float, date: string}> $items
  * @return int[]
  */
 function hvyt_cat_sort_compose(array $items, bool $use_recent_sales): array {
@@ -473,7 +458,7 @@ function hvyt_cat_sort_compose(array $items, bool $use_recent_sales): array {
         return [];
     }
     if (!$use_recent_sales) {
-        return hvyt_cat_sort_ids_by_lifetime($items);
+        return hvyt_cat_sort_ids_by_date($items);
     }
 
     $bestsellers = array_values(array_filter($items, function (array $item): bool {
@@ -517,7 +502,7 @@ function hvyt_cat_sort_compose(array $items, bool $use_recent_sales): array {
 
     return array_merge(
         hvyt_cat_sort_interleave_ids($bestsellers, $newest),
-        hvyt_cat_sort_ids_by_lifetime($rest)
+        hvyt_cat_sort_ids_by_date($rest)
     );
 }
 
@@ -563,18 +548,17 @@ function hvyt_cat_sort_interleave_ids(array $bestsellers, array $newest): array 
 }
 
 /**
- * @param array<int, array{id: int, lifetime: int, date: string}> $items
+ * Newest date added first. Same date keeps the higher product id first.
+ *
+ * @param array<int, array{id: int, date: string}> $items
  * @return int[]
  */
-function hvyt_cat_sort_ids_by_lifetime(array $items): array {
+function hvyt_cat_sort_ids_by_date(array $items): array {
     usort($items, function (array $a, array $b): int {
-        if ($a['lifetime'] !== $b['lifetime']) {
-            return $a['lifetime'] < $b['lifetime'] ? 1 : -1;
-        }
         if ($a['date'] !== $b['date']) {
             return strcmp($b['date'], $a['date']);
         }
-        return $a['id'] <=> $b['id'];
+        return $b['id'] <=> $a['id'];
     });
 
     return array_map(function (array $item): int {
