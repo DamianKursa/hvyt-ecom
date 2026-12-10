@@ -9,6 +9,7 @@ import {
   reviewUploadSecret,
   wpCustomBase,
 } from '@/lib/reviewSubmit';
+import { reviewAbuseStatus, verifyTurnstile } from '@/lib/reviewGuard';
 
 export const config = { api: { bodyParser: false } } as const;
 
@@ -40,6 +41,29 @@ async function readJsonBody(req: NextApiRequest): Promise<Record<string, unknown
   if (!raw) return {};
   const parsed = JSON.parse(raw);
   return parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : {};
+}
+
+function finishGuard(
+  res: NextApiResponse,
+  status: Awaited<ReturnType<typeof reviewAbuseStatus>>,
+  bucket: 'submit' | 'upload',
+): boolean {
+  if (status === 'ok') return false;
+  if (status === 'honeypot') {
+    console.info(`[reviews] discarded ${bucket} submission`);
+    if (bucket === 'upload') {
+      res.status(200).json({ skipped: true });
+    } else {
+      res.status(201).json({ id: 0, status: 'hold' });
+    }
+    return true;
+  }
+  if (status === 'limited') {
+    res.status(429).json({ code: 'rate_limited', error: 'Too many attempts' });
+    return true;
+  }
+  res.status(503).json({ code: 'rate_unavailable', error: 'Try again later' });
+  return true;
 }
 
 function attachmentIds(value: unknown): number[] {
@@ -102,6 +126,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (method === 'POST' && String(req.query.uploadToken || '') === '1') {
+      const body = await readJsonBody(req);
+      const guard = await reviewAbuseStatus(clientIp(req), body.website, 'upload');
+      if (finishGuard(res, guard, 'upload')) return;
+      if (!(await verifyTurnstile(String(body.turnstileToken ?? ''), clientIp(req)))) {
+        return res.status(400).json({ code: 'captcha', error: 'Captcha required' });
+      }
       const secret = reviewUploadSecret();
       if (!secret) {
         return res.status(503).json({ code: 'media_unavailable', error: 'Upload is not configured' });
@@ -116,6 +146,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     if (method === 'POST') {
       const body = await readJsonBody(req);
+      const guard = await reviewAbuseStatus(clientIp(req), body.website, 'submit');
+      if (finishGuard(res, guard, 'submit')) return;
       const productId = Number(body.productId);
       const name = String(body.name ?? '').trim();
       const email = String(body.email ?? '').trim();
@@ -141,7 +173,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
         let nonce = '';
         try {
-          nonce = readReviewUploadToken(String(body.uploadToken ?? ''), secret).nonce;
+          const ticket = readReviewUploadToken(String(body.uploadToken ?? ''), secret);
+          if (!ticket.captcha) {
+            return res.status(400).json({ code: 'captcha', error: 'Captcha required' });
+          }
+          nonce = ticket.nonce;
         } catch {
           return res.status(400).json({ code: 'validation', error: 'Invalid upload token' });
         }
@@ -179,6 +215,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             error: data?.message || 'Review could not be saved',
           });
         }
+      }
+
+      if (!(await verifyTurnstile(String(body.turnstileToken ?? ''), clientIp(req)))) {
+        return res.status(400).json({ code: 'captcha', error: 'Captcha required' });
       }
 
       const response = await WooCommerceAPI.post('/products/reviews', {

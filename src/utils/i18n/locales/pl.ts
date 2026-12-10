@@ -653,6 +653,8 @@ export const pl = {
       fillEmail: 'Uzupełnij adres e-mail',
       mustAcceptConsent: 'Musisz zaakceptować zgodę',
       reviewError: 'Wystąpił błąd podczas przesyłania opinii.',
+      captchaRequired: 'Potwierdź, że nie jesteś robotem.',
+      tooManyAttempts: 'Zbyt wiele prób. Spróbuj ponownie za kilka minut.',
       thankYou: 'Dziękujemy za podzielenie się Twoją opinią.',
       attachments: 'Zdjęcia i filmy (opcjonalnie)',
       attachmentsHint: 'Możesz dodać do {count} plików, każdy do {size} MB.',

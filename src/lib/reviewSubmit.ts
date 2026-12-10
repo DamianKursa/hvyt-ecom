@@ -24,12 +24,13 @@ export function createReviewUploadToken(secret: string): string {
     exp: Date.now() + TOKEN_TTL_MS,
     purpose: 'review-media',
     nonce: crypto.randomBytes(16).toString('base64url'),
+    captcha: true,
   })).toString('base64url');
   const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
-export function readReviewUploadToken(token: string, secret: string): { nonce: string } {
+export function readReviewUploadToken(token: string, secret: string): { nonce: string; captcha: boolean } {
   const [payload, sig] = String(token || '').split('.');
   if (!payload || !sig) {
     throw new Error('invalid_token');
@@ -44,6 +45,7 @@ export function readReviewUploadToken(token: string, secret: string): { nonce: s
     exp?: number;
     purpose?: string;
     nonce?: string;
+    captcha?: boolean;
   };
   if (data.purpose !== 'review-media' || typeof data.nonce !== 'string' || !data.nonce) {
     throw new Error('invalid_token');
@@ -51,7 +53,7 @@ export function readReviewUploadToken(token: string, secret: string): { nonce: s
   if (typeof data.exp !== 'number' || Date.now() > data.exp) {
     throw new Error('expired_token');
   }
-  return { nonce: data.nonce };
+  return { nonce: data.nonce, captcha: data.captcha === true };
 }
 
 function clampLimit(value: unknown, fallback: number, max: number): number {

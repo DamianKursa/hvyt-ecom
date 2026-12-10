@@ -106,6 +106,26 @@ export async function setCache(key: string, data: any, ttl: number): Promise<voi
   }
 }
 
+/** Fixed window. `limited` once the count passes the limit, `unavailable` when Redis cannot answer. */
+export async function consumeRateLimit(
+  key: string,
+  limit: number,
+  windowSeconds: number,
+): Promise<'ok' | 'limited' | 'unavailable'> {
+  const scopedKey = withCacheEnv(`ratelimit:${key}`);
+  try {
+    const count = await redis.incr(scopedKey);
+    const ttl = await redis.ttl(scopedKey);
+    if (ttl < 0) {
+      await redis.expire(scopedKey, windowSeconds);
+    }
+    return count <= limit ? 'ok' : 'limited';
+  } catch (error) {
+    console.error(`[RATE LIMIT] Failed for key ${scopedKey}:`, error);
+    return 'unavailable';
+  }
+}
+
 export async function deleteCache(key: string, env: string = getCacheEnv()): Promise<number> {
   const scopedKey = withCacheEnv(key, env);
   try {

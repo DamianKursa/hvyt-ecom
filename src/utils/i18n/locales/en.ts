@@ -655,6 +655,8 @@ export const en: Translations = {
     fillEmail: 'Please enter your email',
     mustAcceptConsent: 'You must accept the consent',
     reviewError: 'An error occurred while submitting the review.',
+    captchaRequired: 'Please confirm you are not a robot.',
+    tooManyAttempts: 'Too many attempts. Please try again in a few minutes.',
     thankYou: 'Thank you for sharing your review.',
     attachments: 'Photos and videos (optional)',
     attachmentsHint: 'You can add up to {count} files, {size} MB each.',

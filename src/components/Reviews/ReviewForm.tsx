@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useI18n } from '@/utils/hooks/useI18n';
+import TurnstileField, { TurnstileHandle } from './TurnstileField';
 
 const FILE_KIND: Record<string, 'image' | 'video'> = {
   jpg: 'image',
@@ -35,7 +36,7 @@ const ReviewForm: React.FC<{ productId: number; onSubmit: () => void; onCancel: 
   onSubmit,
   onCancel,
 }) => {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -49,7 +50,10 @@ const ReviewForm: React.FC<{ productId: number; onSubmit: () => void; onCancel: 
   const [attachmentError, setAttachmentError] = useState<string>('');
   const [limits, setLimits] = useState(DEFAULT_LIMITS);
   const [submitting, setSubmitting] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState('');
   const attachmentsRef = useRef<PendingFile[]>([]);
+  const websiteRef = useRef<HTMLInputElement>(null);
+  const captchaRef = useRef<TurnstileHandle>(null);
   attachmentsRef.current = attachments;
 
   const handleStarClick = (rating: number) => {
@@ -112,9 +116,28 @@ const ReviewForm: React.FC<{ productId: number; onSubmit: () => void; onCancel: 
     });
   };
 
-  const uploadAttachments = async () => {
-    const tokenResponse = await fetch('/api/reviews?uploadToken=1', { method: 'POST' });
+  const rejectionMessage = (data: { code?: string }, status: number) => {
+    if (status === 429 || data.code === 'rate_limited') return t.reviews.tooManyAttempts;
+    if (data.code === 'captcha') return t.reviews.captchaRequired;
+    return '';
+  };
+
+  const uploadAttachments = async (website: string, turnstileToken: string) => {
+    const tokenResponse = await fetch('/api/reviews?uploadToken=1', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ website, turnstileToken }),
+    });
     const tokenData = await tokenResponse.json().catch(() => ({}));
+    if (tokenData.skipped) {
+      return { ids: [] as number[], token: '', skipped: true };
+    }
+    const rejected = rejectionMessage(tokenData, tokenResponse.status);
+    if (rejected) {
+      const blocked = new Error(rejected) as Error & { code?: string };
+      blocked.code = tokenData.code || (tokenResponse.status === 429 ? 'rate_limited' : '');
+      throw blocked;
+    }
     if (!tokenResponse.ok || !tokenData.token || !tokenData.uploadUrl) {
       const unavailable = new Error(t.reviews.mediaUnavailable) as Error & { code?: string };
       unavailable.code = tokenData.code || 'media_unavailable';
@@ -141,7 +164,7 @@ const ReviewForm: React.FC<{ productId: number; onSubmit: () => void; onCancel: 
       ids.push(Number(uploadData.id));
     }
 
-    return { ids, token: tokenData.token as string };
+    return { ids, token: tokenData.token as string, skipped: false };
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -157,15 +180,23 @@ const ReviewForm: React.FC<{ productId: number; onSubmit: () => void; onCancel: 
       setFieldErrors(errors);
       return;
     }
+    if (!captchaToken) {
+      setError(t.reviews.captchaRequired);
+      return;
+    }
     setFieldErrors({});
     setError('');
     setSubmitting(true);
 
+    const website = websiteRef.current?.value || '';
+
     try {
       let attachmentIds: number[] = [];
       let uploadToken = '';
+      let skippedUploads = false;
       if (attachments.length > 0) {
-        const uploaded = await uploadAttachments();
+        const uploaded = await uploadAttachments(website, captchaToken);
+        skippedUploads = uploaded.skipped;
         attachmentIds = uploaded.ids;
         uploadToken = uploaded.token;
       }
@@ -179,12 +210,16 @@ const ReviewForm: React.FC<{ productId: number; onSubmit: () => void; onCancel: 
           email: formData.email,
           content: formData.content,
           rating: formData.rating,
-          attachmentIds,
-          uploadToken,
+          attachmentIds: skippedUploads ? [] : attachmentIds,
+          uploadToken: skippedUploads ? '' : uploadToken,
+          website,
+          turnstileToken: captchaToken,
         }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
+        const rejected = rejectionMessage(data, res.status);
+        if (rejected) throw new Error(rejected);
         if (data.code === 'media_unavailable') {
           throw new Error(t.reviews.mediaUnavailable);
         }
@@ -193,6 +228,7 @@ const ReviewForm: React.FC<{ productId: number; onSubmit: () => void; onCancel: 
       onSubmit();
     } catch (submitError) {
       console.error('Error submitting review:', submitError);
+      captchaRef.current?.reset();
       setError(submitError instanceof Error ? submitError.message : t.reviews.reviewError);
     } finally {
       setSubmitting(false);
@@ -204,6 +240,18 @@ const ReviewForm: React.FC<{ productId: number; onSubmit: () => void; onCancel: 
       onSubmit={handleSubmit}
       className="relative bg-white w-full p-6 rounded-[24px] shadow-lg"
     >
+      <div className="absolute -left-[10000px] h-px w-px overflow-hidden" aria-hidden="true">
+        <label htmlFor="review-website">Website</label>
+        <input
+          ref={websiteRef}
+          id="review-website"
+          name="website"
+          type="text"
+          tabIndex={-1}
+          autoComplete="off"
+          defaultValue=""
+        />
+      </div>
       <button
         type="button"
         onClick={onCancel}
@@ -358,6 +406,7 @@ const ReviewForm: React.FC<{ productId: number; onSubmit: () => void; onCancel: 
           </div>
         )}
       </div>
+      <TurnstileField ref={captchaRef} language={language} onToken={setCaptchaToken} />
       {error && (
         <div className="flex items-center text-[#A83232] text-sm mt-6">
           <img src="/icons/Warning_Circle_Warning.svg" alt="Warning" className="w-4 h-4 mr-2" />
