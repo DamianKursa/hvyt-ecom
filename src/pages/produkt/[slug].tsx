@@ -31,6 +31,7 @@ import { getClientEventSourceUrl, trackMetaEvent } from '@/utils/facebookCapi';
 import { WooProductIds } from '@/types/woocommerce';
 import { useI18n } from '@/utils/hooks/useI18n';
 import { get } from 'lodash';
+import ActionNeededMessage from '@/components/Cart/ActionNeededMessage';
 
 const NajczęściejKupowaneRazem = dynamic(
   () => import('@/components/Product/CrossSell'),
@@ -788,9 +789,18 @@ const ProductPage = () => {
           </div>
 
           <div className="order-2 w-full lg:order-2 lg:w-4/12 flex flex-col gap-6 mx-4 md:mx-0 lg:sticky lg:top-20 self-start">
-            <h1 className=" text-[24px] md:text-[32px] font-semibold">
-              {product?.name}
-            </h1>
+            <div className="flex flex-col gap-2">
+              <h1 className="text-[24px] md:text-[32px] font-semibold">
+                {product?.name}
+              </h1>
+              {product && availableStock === 0 && (
+                <ActionNeededMessage
+                  type="warning"
+                  message={t.product.temporaryOutOfStock}
+                  className="my-0 w-fit"
+                />
+              )}
+            </div>
             <p className="relative flex items-center gap-2">
               {(() => {
                 if (!product) return null;

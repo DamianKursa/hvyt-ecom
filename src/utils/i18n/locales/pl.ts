@@ -44,6 +44,7 @@ export const pl = {
       over50InStock: 'Ponad 50 szt. na stanie.',
       onlyXInStock: 'Tylko {count} szt. na stanie.',
       inStock: 'Na stanie.',
+      temporaryOutOfStock: 'Chwilowy brak w magazynie',
       shippingIn24h: 'Wysyłka w 24h!',
       shippingAfter: 'Wysyłka po 15.01',
       returnPolicy: '30 dni na zwrot',

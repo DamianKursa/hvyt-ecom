@@ -4,6 +4,7 @@ import type { ActionNeededTone } from '@/components/Cart/actionNeeded';
 interface ActionNeededMessageProps {
   type: ActionNeededTone;
   message: string;
+  className?: string;
 }
 
 const TONE_CLASS: Record<ActionNeededTone, string> = {
@@ -59,13 +60,14 @@ const MessageIcon: React.FC<{ type: ActionNeededTone }> = ({ type }) => {
 const ActionNeededMessage: React.FC<ActionNeededMessageProps> = ({
   type,
   message,
+  className = 'my-6',
 }) => {
   if (!message) return null;
 
   return (
     <div
       role="status"
-      className={`my-6 flex items-start gap-2 rounded-2xl border px-4 py-3 text-sm leading-snug ${TONE_CLASS[type]}`}
+      className={`flex items-start gap-2 rounded-2xl border px-4 py-3 text-sm leading-snug ${TONE_CLASS[type]} ${className}`}
     >
       <MessageIcon type={type} />
       <span>{message}</span>

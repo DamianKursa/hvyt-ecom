@@ -43,6 +43,7 @@ export const en: Translations = {
       over50InStock: 'Over 50 pcs in stock.',
       onlyXInStock: 'Only {count} pcs in stock.',
       inStock: 'In stock.',
+      temporaryOutOfStock: 'Temporarily out of stock',
       shippingIn24h: 'Ships within 24h!',
       shippingAfter: 'Ships after Jan 15',
       returnPolicy: '30-day return policy',
