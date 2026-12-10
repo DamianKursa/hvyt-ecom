@@ -787,7 +787,7 @@ const ProductPage = () => {
             </div>
           </div>
 
-          <div className="order-2 w-full lg:order-2 lg:w-4/12 flex flex-col gap-6 mx-4 md:mx-0 lg:sticky lg:top-20 self-start">
+          <div className="order-2 w-full lg:order-2 lg:w-4/12 flex flex-col gap-6 mx-4 md:mx-0 lg:sticky lg:top-[calc(5rem+var(--inventory-bar-height,0px))] self-start">
             <h1 className=" text-[24px] md:text-[32px] font-semibold">
               {product?.name}
             </h1>

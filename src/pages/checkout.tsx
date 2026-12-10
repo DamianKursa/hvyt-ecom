@@ -714,7 +714,9 @@ const Checkout: React.FC = () => {
       currency: getCurrencySlugByLocale(router.locale as string),
       payment_method: paymentMethod,
       payment_method_title:
-          String(paymentMethod || '')
+          paymentMethod === 'cod'
+            ? 'Za pobraniem'
+            : String(paymentMethod || '')
             .toLowerCase()
             .includes('bacs')
             ? 'Faktura proforma'
@@ -1016,7 +1018,7 @@ const Checkout: React.FC = () => {
           </div>
 
           <div className="md:w-4/12">
-            <div className="sticky top-[80px] pt-[18px] rounded-[25px] bg-white">
+            <div className="sticky top-[calc(80px+var(--inventory-bar-height,0px))] pt-[18px] rounded-[25px] bg-white">
               <OrderItems />
               <CartSummary
                 shippingPrice={shippingPrice}

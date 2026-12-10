@@ -48,7 +48,7 @@ const MobileMenu: React.FC<MobileMenuProps> = ({
         }`}
     >
       {/* Main Menu links with 16px padding */}
-      <div className="rounded-[25px] bg-[#E9E5DF] p-2 mt-[78px]">
+      <div className="rounded-[25px] bg-[#E9E5DF] p-2 mt-[calc(78px+var(--inventory-bar-height,0px))]">
         <ul className="space-y-4 text-xl">
           {/* Category links with hover/active styles */}
           <li className="font-bold">
