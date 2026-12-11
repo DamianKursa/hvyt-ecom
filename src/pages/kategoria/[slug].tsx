@@ -360,19 +360,15 @@ const CategoryPage = ({
     ...(listingFallback ? { fallbackData: listingFallback } : {}),
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
-    revalidateOnMount: !(isDefaultCategoryView && initialProducts?.length),
-    revalidateIfStale: false,
+    revalidateOnMount: true,
+    revalidateIfStale: true,
     keepPreviousData: true,
     errorRetryCount: 3,
     errorRetryInterval: 5000,
   });
   const swrProducts = Array.isArray(data?.products) ? data.products : undefined;
-  const products = isDefaultCategoryView
-    ? (initialProducts?.length ? initialProducts : swrProducts ?? [])
-    : swrProducts ?? [];
-  const filteredProductCount = isDefaultCategoryView
-    ? (initialProducts?.length ? initialTotalProducts : data?.totalProducts ?? 0)
-    : data?.totalProducts ?? 0;
+  const products = swrProducts ?? [];
+  const filteredProductCount = data?.totalProducts ?? 0;
   const isProductsLoading =
     isCategorySwitching ||
     (!isDefaultCategoryView &&
