@@ -83,7 +83,7 @@ function hvyt_cat_sort_rest(WP_REST_Request $request) {
  * @return array{ids: int[], sales_basis: string}
  */
 function hvyt_cat_sort_cached_order(int $category_id, string $lang): array {
-    $cache_key = 'hvyt_cat_default_v4_' . ($lang !== '' ? $lang : 'default') . '_' . $category_id;
+    $cache_key = 'hvyt_cat_default_v5_' . ($lang !== '' ? $lang : 'default') . '_' . $category_id;
     $cached = get_transient($cache_key);
     if (is_array($cached) && isset($cached['ids']) && is_array($cached['ids'])) {
         return [
@@ -445,8 +445,8 @@ function hvyt_cat_sort_chunked_map(array $product_ids, callable $query): ?array 
  * In-stock order built page by page.
  * Each page of 12 takes 7 bestsellers (60%) and 5 newest products (40%).
  * Bestsellers are products sold in the last 100 days, most sold first.
- * Newest products are the other in-stock products, newest date added first.
- * A product already in the bestseller list is not picked again as new.
+ * Newest products are the most recently added products, including ones that also sold.
+ * A product already placed on the page is not picked again.
  * When one pool runs out, the remaining seats on the page come from the other pool.
  *
  * Without a 100-day sales history the whole in-stock list is ordered by date added.
@@ -475,14 +475,7 @@ function hvyt_cat_sort_compose(array $items, bool $use_recent_sales): array {
         return $a['id'] <=> $b['id'];
     });
 
-    $bestseller_ids = [];
-    foreach ($bestsellers as $item) {
-        $bestseller_ids[(int) $item['id']] = true;
-    }
-
-    $newest = array_values(array_filter($items, function (array $item) use ($bestseller_ids): bool {
-        return !isset($bestseller_ids[(int) $item['id']]);
-    }));
+    $newest = $items;
     usort($newest, function (array $a, array $b): int {
         if ($a['date'] !== $b['date']) {
             return strcmp($b['date'], $a['date']);
@@ -492,27 +485,55 @@ function hvyt_cat_sort_compose(array $items, bool $use_recent_sales): array {
 
     $sales_per_page = (int) round(HVYT_CAT_SORT_PAGE_SIZE * 60 / 100);
     $newest_per_page = HVYT_CAT_SORT_PAGE_SIZE - $sales_per_page;
+    $used = [];
     $ordered = [];
 
-    while ($bestsellers || $newest) {
-        $take_sales = min($sales_per_page, count($bestsellers));
-        $take_newest = min($newest_per_page, count($newest));
-        $short = HVYT_CAT_SORT_PAGE_SIZE - $take_sales - $take_newest;
-        if ($short > 0 && count($bestsellers) > $take_sales) {
-            $extra = min($short, count($bestsellers) - $take_sales);
-            $take_sales += $extra;
-            $short -= $extra;
+    while (count($used) < count($items)) {
+        $page_newest = hvyt_cat_sort_take_unused($newest, $newest_per_page, $used);
+        $page_sales = hvyt_cat_sort_take_unused($bestsellers, $sales_per_page, $used);
+        $short = HVYT_CAT_SORT_PAGE_SIZE - count($page_sales) - count($page_newest);
+        if ($short > 0) {
+            $page_sales = array_merge($page_sales, hvyt_cat_sort_take_unused($bestsellers, $short, $used));
+            $short = HVYT_CAT_SORT_PAGE_SIZE - count($page_sales) - count($page_newest);
         }
-        if ($short > 0 && count($newest) > $take_newest) {
-            $take_newest += min($short, count($newest) - $take_newest);
+        if ($short > 0) {
+            $page_newest = array_merge($page_newest, hvyt_cat_sort_take_unused($newest, $short, $used));
         }
-
-        $page_sales = array_splice($bestsellers, 0, $take_sales);
-        $page_newest = array_splice($newest, 0, $take_newest);
+        if (!$page_sales && !$page_newest) {
+            break;
+        }
         $ordered = array_merge($ordered, hvyt_cat_sort_interleave_ids($page_sales, $page_newest));
     }
 
     return $ordered;
+}
+
+/**
+ * Next products from a ranked list that are not on the page yet.
+ *
+ * @param array<int, array{id: int}> $ranked
+ * @param array<int, bool> $used
+ * @return array<int, array{id: int}>
+ */
+function hvyt_cat_sort_take_unused(array $ranked, int $limit, array &$used): array {
+    if ($limit <= 0) {
+        return [];
+    }
+
+    $picked = [];
+    foreach ($ranked as $item) {
+        $id = (int) $item['id'];
+        if (isset($used[$id])) {
+            continue;
+        }
+        $used[$id] = true;
+        $picked[] = $item;
+        if (count($picked) >= $limit) {
+            break;
+        }
+    }
+
+    return $picked;
 }
 
 /**
