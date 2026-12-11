@@ -77,7 +77,6 @@ export const fetchProductsByCategoryId = async (
       'price-asc': { orderby: 'price', order: 'asc' },
       'price-desc': { orderby: 'price', order: 'desc' },
       newest: { orderby: 'date', order: 'desc' },
-      bestsellers: { orderby: 'popularity', order: 'desc' },
     };
 
     const sortingParams =
@@ -189,12 +188,23 @@ const mapStoreProduct = (product: any) => {
   };
 };
 
+const resolveFilterSort = (orderby?: string, order?: string) => {
+  const safeOrderby = orderby === 'date' || orderby === 'price' ? orderby : null;
+  const safeOrder = order === 'asc' || order === 'desc' ? order : null;
+  if (!safeOrderby || !safeOrder) {
+    return { orderby: 'date', order: 'desc' };
+  }
+  return { orderby: safeOrderby, order: safeOrder };
+};
+
 export const fetchProductsWithFilters = async (
   categoryId: number,
   filters: ListingFilter[],
   page = 1,
   perPage = 12,
   lang: string,
+  orderby = 'date',
+  order = 'desc',
 ) => {
   if (!filters || filters.length === 0) {
     throw new Error(
@@ -205,12 +215,13 @@ export const fetchProductsWithFilters = async (
   const price = parsePriceFilter(filters);
   const attributeGroups = groupAttributeFilters(filters);
   const storeRoot = `${(process.env.REST_API || '').replace(/\/wc\/v3\/?$/i, '')}/wc/store/v1`;
+  const sort = resolveFilterSort(orderby, order);
   const params: Record<string, unknown> = {
     category: categoryId,
     page,
     per_page: perPage,
-    orderby: 'date',
-    order: 'desc',
+    orderby: sort.orderby,
+    order: sort.order,
     attribute_relation: 'and',
   };
 
@@ -249,6 +260,63 @@ export const fetchProductsWithFilters = async (
   }
 };
 
+const fetchWooProductsInOrder = async (ids: number[], lang: string) => {
+  if (ids.length === 0) return [];
+
+  const wcResponse = await WooCommerceAPI.get('/products', {
+    params: {
+      include: ids.join(','),
+      orderby: 'include',
+      per_page: ids.length,
+      status: 'publish',
+      lang,
+      currency: getCurrencySlugByLocale(lang),
+    },
+  });
+
+  const byId = new Map<number, any>();
+  for (const product of wcResponse.data || []) {
+    byId.set(Number(product.id), product);
+  }
+
+  return ids
+    .map((id) => byId.get(id))
+    .filter((product): product is NonNullable<typeof product> => Boolean(product));
+};
+
+export const fetchDefaultCategoryProducts = async (
+  categoryId: number,
+  page = 1,
+  perPage = 12,
+  lang: string,
+) => {
+  if (!Number.isFinite(categoryId) || categoryId <= 0) {
+    throw new Error(`Invalid categoryId: ${categoryId}`);
+  }
+
+  const response = await CustomAPI.get('/category-default-products', {
+    params: {
+      category: categoryId,
+      page,
+      per_page: perPage,
+      lang,
+    },
+    timeout: 20000,
+  });
+
+  const ids: number[] = Array.isArray(response.data?.product_ids)
+    ? response.data.product_ids
+        .map((id: unknown) => Number(id))
+        .filter((id: number) => Number.isFinite(id) && id > 0)
+    : [];
+  const totalProducts = Number(response.data?.total) || 0;
+
+  return {
+    products: await fetchWooProductsInOrder(ids, lang),
+    totalProducts,
+  };
+};
+
 // Fetch products with custom sorting
 export const fetchSortedProducts = async (
   categoryId: number,
@@ -269,25 +337,15 @@ export const fetchSortedProducts = async (
     };
 
     const response = await CustomAPI.get('/sorted-products', { params });
+    const sortedProducts = Array.isArray(response.data?.products)
+      ? response.data.products
+      : [];
+    const ids = sortedProducts
+      .map((product: { id?: unknown }) => Number(product.id))
+      .filter((id: number) => Number.isFinite(id) && id > 0);
 
     return {
-      products: response.data.products.map((product: any) => ({
-        id: product.id,
-        name: product.name,
-        price: product.price,
-        slug: product.permalink.split('/').filter(Boolean).pop(),
-        images: [{ src: product.image }],
-        variations: [],
-        total_sales: Number(product.total_sales) || 0,
-        date_created:
-          product.date_created ||
-          product.date_gmt ||
-          product.date_created_gmt ||
-          product.date ||
-          product.created_date ||
-          product.created_at ||
-          null,
-      })),
+      products: await fetchWooProductsInOrder(ids, lang),
       totalProducts: response.data.total || 0,
     };
   } catch (error) {

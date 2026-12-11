@@ -22,7 +22,7 @@ import { getCurrentLanguage } from '@/utils/i18n/config';
 import {
   fetchCategoryBySlug,
   fetchProductAttributesWithTerms,
-  fetchProductsByCategoryId,
+  fetchDefaultCategoryProducts,
 } from '@/utils/api/category';
 
 interface Category {
@@ -171,6 +171,12 @@ const parseListingStateFromQuery = (
   };
 };
 
+const LISTING_SORT: Record<string, { orderby: string; order: string }> = {
+  newest: { orderby: 'date', order: 'desc' },
+  pricehigh: { orderby: 'price', order: 'desc' },
+  pricelow: { orderby: 'price', order: 'asc' },
+};
+
 const fetcher = async (url: string) => {
   const res = await fetch(url);
   if (!res.ok) {
@@ -293,9 +299,7 @@ const CategoryPage = ({
       { key: 'sort', label: t.filters.sorting },
     );
     setActiveFilters(listingState.filters);
-    if ('sort' in router.query) {
-      setSortingOption(listingState.sorting);
-    }
+    setSortingOption(listingState.sorting);
     setCurrentPage(listingState.page);
   }, [router.query, router.isReady]);
 
@@ -321,24 +325,18 @@ const CategoryPage = ({
 
   // Build dynamic SWR key based on filters, sorting, and page
   const buildApiEndpoint = () => {
+    const sortingParams = LISTING_SORT[sortingOption.key];
     if (activeFilters.length > 0) {
+      const sortQuery = sortingParams
+        ? `&orderby=${sortingParams.orderby}&order=${sortingParams.order}`
+        : '';
       return `/api/category?action=fetchProductsWithFilters&categoryId=${category.id}&filters=${encodeURIComponent(
         JSON.stringify(activeFilters),
-      )}&page=${currentPage}&perPage=12&lang=${currentLang}`;
-    } else if (sortingOption.key !== 'sort') {
-      const sortingMap: Record<string, { orderby: string; order: string }> = {
-        'bestseller': { orderby: 'popularity', order: 'desc' },
-        'newest': { orderby: 'date', order: 'desc' },
-        'pricehigh': { orderby: 'price', order: 'desc' },
-        'pricelow': { orderby: 'price', order: 'asc' },
-      };
-      const sortingParams = sortingMap[sortingOption.key] || {
-        orderby: 'menu_order',
-        order: 'asc',
-      };
+      )}&page=${currentPage}&perPage=12&lang=${currentLang}${sortQuery}`;
+    } else if (sortingParams) {
       return `/api/category?action=fetchSortedProducts&categoryId=${category.id}&orderby=${sortingParams.orderby}&order=${sortingParams.order}&page=${currentPage}&perPage=12&lang=${currentLang}`;
     } else {
-      return `/api/category?action=fetchProductsByCategoryId&categoryId=${category.id}&page=${currentPage}&perPage=12&lang=${currentLang}`;
+      return `/api/category?action=fetchDefaultCategoryProducts&categoryId=${category.id}&page=${currentPage}&perPage=12&lang=${currentLang}`;
     }
   };
 
@@ -391,6 +389,7 @@ const CategoryPage = ({
 
   const clearFilters = () => {
     setActiveFilters([]);
+    setSortingOption({ key: 'sort', label: t.filters.sorting });
     setCurrentPage(1);
     router.push(
       { pathname: router.pathname, query: { slug: slug || '' } },
@@ -406,11 +405,27 @@ const CategoryPage = ({
   };
 
   const handleSortingChange = (sortingValue: dropdownOption) => {
+    const isDefaultSort = sortingValue.key === 'sort';
+    setSortingOption(
+      isDefaultSort
+        ? { key: 'sort', label: t.filters.sorting }
+        : sortingValue,
+    );
     setCurrentPage(1);
+    const nextQuery: Record<string, string | string[] | undefined> = {
+      ...router.query,
+      slug: slug || '',
+      page: '1',
+    };
+    if (isDefaultSort) {
+      delete nextQuery.sort;
+    } else {
+      nextQuery.sort = sortingValue.key;
+    }
     router.push(
       {
         pathname: router.pathname,
-        query: { ...router.query, sort: sortingValue.key },
+        query: nextQuery,
       },
       undefined,
       { shallow: true },
@@ -435,6 +450,9 @@ const CategoryPage = ({
         query[filter.name] = [filter.value];
       }
     });
+    if (sortingOption.key !== 'sort') {
+      query.sort = sortingOption.key;
+    }
     router.push({ pathname: router.pathname, query: { ...query, page: '1' } }, undefined, {
       shallow: true,
     });
@@ -670,18 +688,16 @@ export const getStaticProps: GetStaticProps = async (context) => {
   let attributes: any[] = [];
 
   try {
-    const productsData = await fetchProductsByCategoryId(
+    const productsData = await fetchDefaultCategoryProducts(
       categoryInfo.id,
       1,
       12,
-      [],
-      'default',
       lang,
     );
     products = productsData.products || [];
     totalProducts = productsData.totalProducts || 0;
   } catch (err) {
-    console.error(`[kategoria/${slug}] fetchProductsByCategoryId failed:`, err);
+    console.error(`[kategoria/${slug}] fetchDefaultCategoryProducts failed:`, err);
   }
 
   try {

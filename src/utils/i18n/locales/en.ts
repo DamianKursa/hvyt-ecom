@@ -674,6 +674,7 @@ export const en: Translations = {
     highestPrice: 'Highest price',
     lowestPrice: 'Lowest price',
     sorting: 'Sorting',
+    defaultSorting: 'Recommended',
     choose: 'Choose',
     apply: 'Apply',
     show: 'Show',
