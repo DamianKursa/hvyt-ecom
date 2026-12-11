@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: HVYT Category Default Sort
- * Description: Recommended category order: products sold in the last 100 days, plus enough newest products to make a 60/40 mix, then the rest by date added. Out of stock goes last. Cached for 30 days.
+ * Description: Recommended category order: each page of 12 is 60% products sold in the last 100 days and 40% newest products. Out of stock goes last. Cached for 30 days.
  */
 
 if (!defined('ABSPATH')) {
@@ -83,7 +83,7 @@ function hvyt_cat_sort_rest(WP_REST_Request $request) {
  * @return array{ids: int[], sales_basis: string}
  */
 function hvyt_cat_sort_cached_order(int $category_id, string $lang): array {
-    $cache_key = 'hvyt_cat_default_v3_' . ($lang !== '' ? $lang : 'default') . '_' . $category_id;
+    $cache_key = 'hvyt_cat_default_v4_' . ($lang !== '' ? $lang : 'default') . '_' . $category_id;
     $cached = get_transient($cache_key);
     if (is_array($cached) && isset($cached['ids']) && is_array($cached['ids'])) {
         return [
@@ -442,11 +442,12 @@ function hvyt_cat_sort_chunked_map(array $product_ids, callable $query): ?array 
 }
 
 /**
- * Recommended block, then everyone else.
+ * In-stock order built page by page.
+ * Each page of 12 takes 7 bestsellers (60%) and 5 newest products (40%).
  * Bestsellers are products sold in the last 100 days, most sold first.
- * Newest additions are sized so bestsellers are 60% of that block and newest are 40%.
+ * Newest products are the other in-stock products, newest date added first.
  * A product already in the bestseller list is not picked again as new.
- * The remainder is ordered by date added, newest first.
+ * When one pool runs out, the remaining seats on the page come from the other pool.
  *
  * Without a 100-day sales history the whole in-stock list is ordered by date added.
  *
@@ -479,31 +480,39 @@ function hvyt_cat_sort_compose(array $items, bool $use_recent_sales): array {
         $bestseller_ids[(int) $item['id']] = true;
     }
 
-    $newest_pool = array_values(array_filter($items, function (array $item) use ($bestseller_ids): bool {
+    $newest = array_values(array_filter($items, function (array $item) use ($bestseller_ids): bool {
         return !isset($bestseller_ids[(int) $item['id']]);
     }));
-    usort($newest_pool, function (array $a, array $b): int {
+    usort($newest, function (array $a, array $b): int {
         if ($a['date'] !== $b['date']) {
             return strcmp($b['date'], $a['date']);
         }
         return $b['id'] <=> $a['id'];
     });
 
-    $newest_count = (int) round(count($bestsellers) * 40 / 60);
-    $newest = array_slice($newest_pool, 0, $newest_count);
+    $sales_per_page = (int) round(HVYT_CAT_SORT_PAGE_SIZE * 60 / 100);
+    $newest_per_page = HVYT_CAT_SORT_PAGE_SIZE - $sales_per_page;
+    $ordered = [];
 
-    $picked = $bestseller_ids;
-    foreach ($newest as $item) {
-        $picked[(int) $item['id']] = true;
+    while ($bestsellers || $newest) {
+        $take_sales = min($sales_per_page, count($bestsellers));
+        $take_newest = min($newest_per_page, count($newest));
+        $short = HVYT_CAT_SORT_PAGE_SIZE - $take_sales - $take_newest;
+        if ($short > 0 && count($bestsellers) > $take_sales) {
+            $extra = min($short, count($bestsellers) - $take_sales);
+            $take_sales += $extra;
+            $short -= $extra;
+        }
+        if ($short > 0 && count($newest) > $take_newest) {
+            $take_newest += min($short, count($newest) - $take_newest);
+        }
+
+        $page_sales = array_splice($bestsellers, 0, $take_sales);
+        $page_newest = array_splice($newest, 0, $take_newest);
+        $ordered = array_merge($ordered, hvyt_cat_sort_interleave_ids($page_sales, $page_newest));
     }
-    $rest = array_values(array_filter($items, function (array $item) use ($picked): bool {
-        return !isset($picked[(int) $item['id']]);
-    }));
 
-    return array_merge(
-        hvyt_cat_sort_interleave_ids($bestsellers, $newest),
-        hvyt_cat_sort_ids_by_date($rest)
-    );
+    return $ordered;
 }
 
 /**
