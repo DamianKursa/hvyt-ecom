@@ -356,7 +356,7 @@ const CategoryPage = ({
     };
   }, [isDefaultCategoryView, initialProducts, initialTotalProducts]);
 
-  const { data, error, isValidating } = useSWR(swrKey, fetcher, {
+  const { data, error, isValidating, isLoading } = useSWR(swrKey, fetcher, {
     ...(listingFallback ? { fallbackData: listingFallback } : {}),
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
@@ -369,8 +369,15 @@ const CategoryPage = ({
   const swrProducts = Array.isArray(data?.products) ? data.products : undefined;
   const products = swrProducts ?? [];
   const filteredProductCount = data?.totalProducts ?? 0;
+  // The first category keeps its static list during the background refresh.
+  // A later category has no cache yet, so SWR keeps the previous products
+  // until the request ends. That gap should show the skeleton, same as paging.
+  const hydratedCategoryId = useRef(category.id);
+  const showCategorySwitchSkeleton =
+    category.id !== hydratedCategoryId.current && isLoading;
   const isProductsLoading =
     isCategorySwitching ||
+    showCategorySwitchSkeleton ||
     (!isDefaultCategoryView &&
       (isValidating || (swrProducts === undefined && !error))) ||
     (isDefaultCategoryView && !products.length && isValidating);
