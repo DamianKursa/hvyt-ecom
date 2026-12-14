@@ -8,6 +8,7 @@ interface CustomDropdownProps {
   isProductPage?: boolean;
   isCartPage?: boolean;
   className?: string;
+  disabled?: boolean;
 }
 
 const CustomDropdown: React.FC<CustomDropdownProps> = ({
@@ -17,14 +18,19 @@ const CustomDropdown: React.FC<CustomDropdownProps> = ({
   onChange,
   isProductPage = false,
   isCartPage = false,
-  className = ''
+  className = '',
+  disabled = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const toggleDropdown = () => setIsOpen((prev) => !prev);
+  const toggleDropdown = () => {
+    if (disabled) return;
+    setIsOpen((prev) => !prev);
+  };
 
   const handleOptionClick = (value: string) => {
+    if (disabled) return;
     onChange(value);
     setIsOpen(false);
   };
@@ -42,6 +48,10 @@ const CustomDropdown: React.FC<CustomDropdownProps> = ({
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, []);
 
+  useEffect(() => {
+    if (disabled) setIsOpen(false);
+  }, [disabled]);
+
   return (
     <div
       className={`w-full ${isCartPage ? 'relative block' : 'relative'}`}
@@ -57,8 +67,12 @@ const CustomDropdown: React.FC<CustomDropdownProps> = ({
             : 'border-beige-dark rounded-[24px]'}
         bg-beige-light
         ${selectedValue && selectedValue !== placeholder ? 'border-dark-pastel-red text-dark-pastel-red' : ''}
+        ${disabled ? 'cursor-not-allowed opacity-50' : ''}
         ${className}`}
+        type="button"
         onClick={toggleDropdown}
+        disabled={disabled}
+        aria-disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
       >

@@ -7,6 +7,7 @@ interface QuantityChangerProps {
   onDecrease: () => void;
   onChange?: (quantity: number) => void;
   className?: string;
+  disabled?: boolean;
 }
 
 const QuantityChanger: React.FC<QuantityChangerProps> = ({
@@ -15,6 +16,7 @@ const QuantityChanger: React.FC<QuantityChangerProps> = ({
   onDecrease,
   onChange,
   className,
+  disabled = false,
 }) => {
   const { t } = useI18n();
   const baseClasses =
@@ -28,6 +30,7 @@ const QuantityChanger: React.FC<QuantityChangerProps> = ({
   }, [quantity]);
 
   const commitDigits = (raw: string) => {
+    if (disabled) return;
     const digits = raw.replace(/\D/g, '').replace(/^0+/, '');
     const parsed = Number.parseInt(digits, 10);
     const next = Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
@@ -38,6 +41,7 @@ const QuantityChanger: React.FC<QuantityChangerProps> = ({
   };
 
   const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (disabled) return;
     const digits = event.target.value.replace(/\D/g, '').replace(/^0+/, '');
 
     if (digits === '') {
@@ -57,6 +61,10 @@ const QuantityChanger: React.FC<QuantityChangerProps> = ({
   };
 
   const handlePaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
+    if (disabled) {
+      event.preventDefault();
+      return;
+    }
     event.preventDefault();
     const pasted = event.clipboardData.getData('text').replace(/\D/g, '');
     if (!pasted) return;
@@ -73,11 +81,12 @@ const QuantityChanger: React.FC<QuantityChangerProps> = ({
   };
 
   return (
-    <div className={`${baseClasses} ${paddingClass}`}>
+    <div className={`${baseClasses} ${paddingClass} ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}>
       <button
-        className="w-8 h-8 text-[24px] flex items-center justify-center rounded-full hover:bg-gray-100"
+        className="w-8 h-8 text-[24px] flex items-center justify-center rounded-full hover:bg-gray-100 disabled:cursor-not-allowed disabled:hover:bg-transparent"
         onClick={onDecrease}
-        disabled={quantity <= 1}
+        disabled={disabled || quantity <= 1}
+        type="button"
       >
         −
       </button>
@@ -88,6 +97,7 @@ const QuantityChanger: React.FC<QuantityChangerProps> = ({
         autoComplete="off"
         aria-label={t.common.quantity}
         value={displayValue}
+        disabled={disabled}
         onChange={handleInputChange}
         onPaste={handlePaste}
         onBeforeInput={(event) => {
@@ -99,6 +109,10 @@ const QuantityChanger: React.FC<QuantityChangerProps> = ({
         onBlur={() => commitDigits(displayValue)}
         onWheel={(event) => event.currentTarget.blur()}
         onKeyDown={(event) => {
+          if (disabled) {
+            event.preventDefault();
+            return;
+          }
           if (event.ctrlKey || event.metaKey || event.altKey) return;
 
           if (event.key === 'ArrowUp') {
@@ -127,8 +141,10 @@ const QuantityChanger: React.FC<QuantityChangerProps> = ({
         className="text-lg text-inherit bg-transparent border-0 border-transparent p-0 m-0 text-center shadow-none outline-none focus:outline-none focus:ring-0 focus:border-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
       />
       <button
-        className="w-8 h-8 text-[24px] flex items-center justify-center rounded-full hover:bg-gray-100"
+        className="w-8 h-8 text-[24px] flex items-center justify-center rounded-full hover:bg-gray-100 disabled:cursor-not-allowed disabled:hover:bg-transparent"
         onClick={onIncrease}
+        disabled={disabled}
+        type="button"
       >
         +
       </button>

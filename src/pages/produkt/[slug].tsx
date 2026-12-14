@@ -31,7 +31,6 @@ import { getClientEventSourceUrl, trackMetaEvent } from '@/utils/facebookCapi';
 import { WooProductIds } from '@/types/woocommerce';
 import { useI18n } from '@/utils/hooks/useI18n';
 import { get } from 'lodash';
-import ActionNeededMessage from '@/components/Cart/ActionNeededMessage';
 
 const NajczęściejKupowaneRazem = dynamic(
   () => import('@/components/Product/CrossSell'),
@@ -793,13 +792,6 @@ const ProductPage = () => {
               <h1 className="text-[24px] md:text-[32px] font-semibold">
                 {product?.name}
               </h1>
-              {product && availableStock === 0 && (
-                <ActionNeededMessage
-                  type="warning"
-                  message={t.product.temporaryOutOfStock}
-                  className="my-0 w-fit"
-                />
-              )}
             </div>
             <p className="relative flex items-center gap-2">
               {(() => {
@@ -929,6 +921,12 @@ const ProductPage = () => {
               }}
             />
             */}
+
+              {isOutOfStock && (
+                <div className="bg-red-100 text-red-700 px-4 py-2 rounded-lg mt-2">
+                  <span>{t.product.temporaryOutOfStock}</span>
+                </div>
+              )}
             <div className="flex items-center gap-4">
               {product?.baselinker_variations?.[0]?.attributes?.length ? (
                 <>
@@ -969,6 +967,7 @@ const ProductPage = () => {
                             }
                             onAttributeChange={handleAttributeChange}
                             pricesMap={pricesMap}
+                            disabled={isOutOfStock}
                           />
                         );
                       },
@@ -980,6 +979,7 @@ const ProductPage = () => {
                       onIncrease={() => handleQuantityChange('increase')}
                       onDecrease={() => handleQuantityChange('decrease')}
                       onChange={handleQuantitySet}
+                      disabled={isOutOfStock}
                     />
                   </div>
                 </>
@@ -990,6 +990,7 @@ const ProductPage = () => {
                     onIncrease={() => handleQuantityChange('increase')}
                     onDecrease={() => handleQuantityChange('decrease')}
                     onChange={handleQuantitySet}
+                    disabled={isOutOfStock}
                   />
                 </div>
               )}
