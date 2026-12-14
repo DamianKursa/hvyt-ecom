@@ -4,7 +4,6 @@ import type { NextPage } from 'next';
 import Hero from '@/components/Index/Hero.component';
 import Layout from '@/components/Layout/Layout.component';
 import NewArrivals from '@/components/Index/NewArivials.component';
-import Bestsellers from '@/components/Index/Bestsellers.component';
 import WybierzColor from '@/components/Index/WybierzColor.component';
 import PasujemyWszedzie from '@/components/Index/Pasujemy.component';
 import NaszeKolekcje from '@/components/Index/NaszeKolekcje';
@@ -52,7 +51,6 @@ const Index: NextPage = () => {
         ]}
       />
       <NewArrivals />
-      <Bestsellers />
       <WybierzColor />
       <PasujemyWszedzie />
       <NaszeKolekcje />

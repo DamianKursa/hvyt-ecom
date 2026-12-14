@@ -5,7 +5,6 @@ import CartProgress from '@/components/Cart/CartProgress';
 import CartItems from '@/components/Cart/CartItems';
 import CartSummary from '@/components/Cart/CartSummary';
 import Link from 'next/link';
-import Bestsellers from '@/components/Index/Bestsellers.component';
 import { pushGTMEvent } from '@/utils/gtm';
 import { useI18n } from '@/utils/hooks/useI18n';
 
@@ -313,13 +312,6 @@ const Koszyk: React.FC = () => {
             </div>
           </div>
         )}
-
-        <div className="mt-16">
-          <Bestsellers
-            title={t.cart.recommendations.title}
-            description={t.cart.recommendations.description}
-          />
-        </div>
       </section>
     </Layout>
   );
