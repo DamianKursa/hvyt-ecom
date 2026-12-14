@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useI18n } from '@/utils/hooks/useI18n';
 import { ShippingMethod } from '@/types/checkout';
 import { isPolandCountryCode } from '@/utils/countryCode';
+import { isInventoryNoticeActive } from '@/utils/inventoryNotice';
 import InputRadio from '@/components/Input/InputRadio';
 
 interface PaymentProps {
@@ -104,11 +105,14 @@ const Payment: React.FC<PaymentProps> = ({
       ? shippingMethod.title.toLowerCase()
       : '';
 
+  const isInventoryCodCheckout = () =>
+    isInventoryNoticeActive(language) && isPolandCountryCode(deliveryCountryCode);
+
   const resolveDefaultPaymentMethodId = (): string | null => {
     const shippingTitle = getShippingTitle();
     if (!shippingTitle) return null;
 
-    if (shippingTitle === 'kurier gls pobranie') {
+    if (isInventoryCodCheckout() || shippingTitle === 'kurier gls pobranie') {
       return COD_METHOD_ID;
     }
 
@@ -133,8 +137,12 @@ const Payment: React.FC<PaymentProps> = ({
       return [] as PaymentMethod[];
     }
 
-    if (shippingTitle === 'kurier gls pobranie') {
-      return paymentMethods.filter((method) => method.id === COD_METHOD_ID);
+    if (isInventoryCodCheckout() || shippingTitle === 'kurier gls pobranie') {
+      return paymentMethods
+        .filter((method) => method.id === COD_METHOD_ID)
+        .map((method) =>
+          isInventoryCodCheckout() ? { ...method, title: 'Za pobraniem' } : method,
+        );
     }
 
     if (language === 'en') {

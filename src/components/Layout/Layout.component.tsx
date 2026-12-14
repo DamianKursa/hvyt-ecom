@@ -55,8 +55,8 @@ const Layout: React.FC<ILayoutProps> = ({ children, title, description }) => {
       <main
         className={
           isFullWidthHero
-            ? 'w-full sm:px-4 md:px-0'
-            : 'container mx-auto max-w-[1440px] mt-0 lg:mt-[88px] py-16 mt-[64px]'
+            ? 'w-full pt-[var(--inventory-bar-height,0px)] sm:px-4 md:px-0'
+            : 'container mx-auto max-w-[1440px] mt-0 lg:mt-[calc(88px+var(--inventory-bar-height,0px))] py-16 mt-[calc(64px+var(--inventory-bar-height,0px))]'
         }
       >
         {children}

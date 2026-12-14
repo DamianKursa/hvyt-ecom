@@ -50,6 +50,7 @@
   --grid-gutter-desktop: 24px;
   --grid-margin-mobile: 16px;
   --grid-gutter-mobile: 20px;
+  --inventory-bar-height: 0px;
 }
 body {
   font-family: var(--font-family-primary);

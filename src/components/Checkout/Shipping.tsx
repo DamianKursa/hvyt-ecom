@@ -12,7 +12,9 @@ import {
   isPaczkomatyMethod,
   isPunktyGlsMethod,
   placePaczkomatyFirst,
+  selectInventoryCodMethods,
 } from '@/utils/shippingMethods';
+import { isInventoryNoticeActive } from '@/utils/inventoryNotice';
 import InputRadio from '@/components/Input/InputRadio';
 
 interface ShippingZone {
@@ -324,6 +326,9 @@ const Shipping: React.FC<ShippingProps> = ({
     'kurier gls - darmowa wysyłka': '/icons/GLS_Logo_2021.svg',
     'darmowa dostawa': '/icons/free-shipping.svg',
     'kurier gls pobranie': '/icons/GLS_Logo_2021.svg',
+    'kurier inpost pobranie': '/icons/inpost-kurier.svg',
+    'paczkomaty 24/7 inpost pobranie': '/icons/paczkomat.png',
+    'paczkomaty inpost pobranie': '/icons/paczkomat.png',
     'punkty gls': '/icons/GLS_Logo_2021.svg',
     'zadbano (bez wniesienia)': '/icons/truck.svg',
     'zadbano z wniesieniem': '/icons/truck.svg',
@@ -505,6 +510,19 @@ const Shipping: React.FC<ShippingProps> = ({
         // update zones by contstrains (only for polish shipping methods)
         let updatedZones = selectedZoneData.map((zone: ShippingZone) => {
           const freeShippingLimit = FREE_SHIPPING_LIMITS[currency_slug];
+
+          if (
+            isInventoryNoticeActive(language) &&
+            isPolandShippingZone(zone.zoneName)
+          ) {
+            let methods = selectInventoryCodMethods(zone.methods).map(waiveShippingCost);
+
+            if (cartContainsRestricted) {
+              methods = methods.filter((method) => !isPaczkomatyMethod(method));
+            }
+
+            return { ...zone, methods: placePaczkomatyFirst(methods) };
+          }
 
           if (!isPolandShippingZone(zone.zoneName)) {
             if (typeof freeShippingLimit !== 'number') {

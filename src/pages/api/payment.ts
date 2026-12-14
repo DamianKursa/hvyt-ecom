@@ -38,7 +38,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     try {
       // Wersjonowanie cache: pozwala ominąć stare wpisy z poprzedniej logiki filtrowania.
-      const cacheKey = `payment_methods:v2:${lang}`;
+      const cacheKey = `payment_methods:v3:${lang}`;
 
       let cachedPaymentMethods = await getCache(cacheKey);
       if (cachedPaymentMethods) {
@@ -67,7 +67,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       // Żeby umożliwić obsługę „Faktury proforma” (BACS) po stronie frontu, nie filtrujemy BACS przez `enabled`.
       const normalizedMethods = paymentMethods.filter((method: any) => {
         const id = String(method?.id || '').toLowerCase();
-        return Boolean(method?.enabled) || id.includes('bacs');
+        return Boolean(method?.enabled) || id.includes('bacs') || id === 'cod';
       });
 
       const enabledMethods = applyPaymentTitleOverrides(normalizedMethods);

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useContext } from 'react';
+import React, { useEffect, useLayoutEffect, useState, useCallback, useContext, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import Breadcrumbs from '../UI/Breadcrumbs.component';
@@ -10,6 +10,7 @@ import { useUserContext } from '@/context/UserContext';
 import { CartContext } from '@/stores/CartProvider'
 import { useWishlist } from '@/context/WhishlistContext';
 import { useI18n } from '@/utils/hooks/useI18n';
+import { INVENTORY_NOTICE_MESSAGE, isInventoryNoticeActive } from '@/utils/inventoryNotice';
 import LanguageSwitcher from '../UI/LanguageSwitcher';
 
 interface IHeaderProps {
@@ -47,6 +48,32 @@ const Navbar: React.FC<IHeaderProps> = ({ title }) => {
   const favoriteCount = wishlist.length;
   const count = cart?.totalProductsCount ?? 0
   const { language, getPath, t } = useI18n();
+  const showInventoryNotice = isInventoryNoticeActive(language);
+  const inventoryBarRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (!showInventoryNotice) {
+      root.style.setProperty('--inventory-bar-height', '0px');
+      return;
+    }
+
+    const bar = inventoryBarRef.current;
+    if (!bar) return;
+
+    const updateHeight = () => {
+      root.style.setProperty('--inventory-bar-height', `${bar.offsetHeight}px`);
+    };
+
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(bar);
+
+    return () => {
+      observer.disconnect();
+      root.style.setProperty('--inventory-bar-height', '0px');
+    };
+  }, [showInventoryNotice]);
   const [alternateLangPath, setAlternateLangPath] = useState<string | null>(null);
   let dropdownTimeout: ReturnType<typeof setTimeout>;
   console.log('lang', router.locale);
@@ -194,8 +221,18 @@ const Navbar: React.FC<IHeaderProps> = ({ title }) => {
         />
       )}
 
-      <header className="fixed w-full top-0 z-50 bg-transparent px-4">
-        <nav className="w-full h-full">
+      <header className="fixed w-full top-0 z-50">
+        {showInventoryNotice && (
+          <div
+            ref={inventoryBarRef}
+            className="flex w-full items-center justify-center bg-black px-4 py-2 text-center text-white"
+          >
+            <p className="max-w-[1100px] text-[13px] leading-snug sm:text-sm md:text-[15px]">
+              {INVENTORY_NOTICE_MESSAGE}
+            </p>
+          </div>
+        )}
+        <nav className="w-full h-full bg-transparent px-4">
           <div className="container mx-auto max-w-grid-desktop h-full flex flex-col justify-center items-center">
             <div className="w-full h-[78px] flex justify-between items-center">
               {/* Logo */}
