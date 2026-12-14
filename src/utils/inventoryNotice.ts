@@ -11,7 +11,7 @@ const parseEnvFlag = (value: string | undefined): boolean => {
 };
 
 export const INVENTORY_NOTICE_MESSAGE =
-  'Inwentaryzacja roczna – tymczasowo tylko płatność za pobraniem. Dostawa GRATIS, wysyłka od 2 stycznia 2027.';
+  'Inwentaryzacja roczna – tymczasowo tylko płatność za pobraniem. Dostawa GRATIS, wysyłka od 4 stycznia 2027.';
 
 export const isInventoryNoticeEnabled = (): boolean =>
   parseEnvFlag(process.env.NEXT_PUBLIC_INVENTORY_NOTICE);
