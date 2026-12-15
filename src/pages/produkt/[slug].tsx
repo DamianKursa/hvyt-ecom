@@ -788,9 +788,11 @@ const ProductPage = () => {
           </div>
 
           <div className="order-2 w-full lg:order-2 lg:w-4/12 flex flex-col gap-6 mx-4 md:mx-0 lg:sticky lg:top-[calc(5rem+var(--inventory-bar-height,0px))] self-start">
-            <h1 className=" text-[24px] md:text-[32px] font-semibold">
-              {product?.name}
-            </h1>
+            <div className="flex flex-col gap-2">
+              <h1 className="text-[24px] md:text-[32px] font-semibold">
+                {product?.name}
+              </h1>
+            </div>
             <p className="relative flex items-center gap-2">
               {(() => {
                 if (!product) return null;
@@ -919,6 +921,12 @@ const ProductPage = () => {
               }}
             />
             */}
+
+              {isOutOfStock && (
+                <div className="bg-red-100 text-red-700 px-4 py-2 rounded-lg mt-2">
+                  <span>{t.product.temporaryOutOfStock}</span>
+                </div>
+              )}
             <div className="flex items-center gap-4">
               {product?.baselinker_variations?.[0]?.attributes?.length ? (
                 <>
@@ -959,6 +967,7 @@ const ProductPage = () => {
                             }
                             onAttributeChange={handleAttributeChange}
                             pricesMap={pricesMap}
+                            disabled={isOutOfStock}
                           />
                         );
                       },
@@ -970,6 +979,7 @@ const ProductPage = () => {
                       onIncrease={() => handleQuantityChange('increase')}
                       onDecrease={() => handleQuantityChange('decrease')}
                       onChange={handleQuantitySet}
+                      disabled={isOutOfStock}
                     />
                   </div>
                 </>
@@ -980,6 +990,7 @@ const ProductPage = () => {
                     onIncrease={() => handleQuantityChange('increase')}
                     onDecrease={() => handleQuantityChange('decrease')}
                     onChange={handleQuantitySet}
+                    disabled={isOutOfStock}
                   />
                 </div>
               )}

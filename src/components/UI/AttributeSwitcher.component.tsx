@@ -11,6 +11,7 @@ interface AttributeSwitcherProps {
   onAttributeChange: (attributeName: string, value: string) => void;
   pricesMap?: { [key: string]: string };
   isCartPage?: boolean;
+  disabled?: boolean;
 }
 
 const AttributeSwitcher: React.FC<AttributeSwitcherProps> = ({
@@ -20,6 +21,7 @@ const AttributeSwitcher: React.FC<AttributeSwitcherProps> = ({
   onAttributeChange,
   pricesMap = {},
   isCartPage = false,
+  disabled = false,
 }) => {
   const cleanedAttributeName = trimAttributeName(attributeName);
 
@@ -40,6 +42,7 @@ const AttributeSwitcher: React.FC<AttributeSwitcherProps> = ({
         isProductPage={!isCartPage}
         isCartPage={isCartPage}
         placeholder={selectedValue || cleanedAttributeName}
+        disabled={disabled}
         onChange={(value) =>
           onAttributeChange(attributeName, value.split(' | ')[0])
         }
