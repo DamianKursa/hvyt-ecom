@@ -1,0 +1,92 @@
+
+
+# AuthType Basic
+# AuthName "Strefa chroniona"
+# AuthUserFile /home/martabrzegow/ftp/staging.wp/.htpasswd
+# Require valid-user
+
+# REWRITE REQUESTS TO main domain
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+# Przekazanie nagłówka Authorization do PHP (WooCommerce / Application Passwords)
+ RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+# Wszystko poza API / panelem / logowaniem / zasobami / płatnościami / SEO -> hvyt.pl
+# Lista wyjątków jak w htaccess/production (opis ścieżek tamże).
+ RewriteCond %{HTTP_HOST} ^staging\.hvyt\.pl$ [NC]
+ RewriteCond %{THE_REQUEST} !^[A-Z]+\s/(wp-json(/|\?|\s)|wp-admin(/|\?|\s)|wp-login\.php|logowanie(/|\?|\s)|wp-content/|wp-includes/|wp-cron\.php|\.well-known/|cusrev(/|\?|\s)|wc-api/|zamowienie/order-(pay|received)/|(robots\.txt|[a-z0-9_-]*sitemap[a-z0-9_-]*\.xml|main-sitemap\.css)(\?|\s)) [NC]
+ RewriteCond %{QUERY_STRING} !(^|&)rest_route= [NC]
+ RewriteCond %{QUERY_STRING} !(^|&)wc-api= [NC]
+ RewriteRule ^ https://hvyt.pl%{REQUEST_URI} [R=302,L,NE]
+</IfModule>
+
+# CUSTOM SECURITY RULES
+<IfModule mod_headers.c>
+    Header set X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"
+</IfModule>
+
+<Files xmlrpc.php>
+    Order Allow,Deny
+    Deny from all
+</Files>
+
+# BEGIN LSCACHE
+# END LSCACHE
+# BEGIN NON_LSCACHE
+# END NON_LSCACHE
+
+<IfModule mod_rewrite.c>
+	RewriteEngine On
+	RewriteCond %{REQUEST_URI} ^/?wp\-content/+debug\.log$
+	RewriteRule .* - [F,L,NC]
+</IfModule>
+<IfModule !mod_rewrite.c>
+	<Files "debug.log">
+		<IfModule mod_authz_core.c>
+			Require all denied
+		</IfModule>
+		<IfModule !mod_authz_core.c>
+			Order deny,allow
+			Deny from all
+		</IfModule>
+	</Files>
+</IfModule>
+# BEGIN WordPress
+# Dyrektywy zawarte między „BEGIN WordPress” oraz „END WordPress” są generowane dynamicznie i powinny być modyfikowane tylko za pomocą
+# filtrów WordPressa. Zmiany dokonane bezpośrednio tutaj będą nadpisywane.
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+RewriteBase /
+RewriteRule ^index\.php$ - [L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule . /index.php [L]
+</IfModule>
+
+# END WordPress
+
+RedirectMatch 301 ^/produkt/uchwyt\-roma\-zelazo\-antyczne/$ https://hvyt.pl/kategoria/uchwyty-meblowe/
+
+RedirectMatch 301 ^/kategoria/kolekcje/industrail\-loft/page/4/$ https://hvyt.pl/kategoria/kolekcje/industrail-loft/
+
+RedirectMatch 301 ^/produkt/uchwyt\-krawedziowy\-jawa\-rose\-gold/$ https://hvyt.pl/kategoria/uchwyty-meblowe/
+
+RedirectMatch 301 ^/produkt/galka\-pilka/$ https://hvyt.pl/kategoria/galki/
+
+RedirectMatch 301 ^/produkt/galka\-sowa\-niebieska/$ https://hvyt.pl/kategoria/galki/
+
+RedirectMatch 301 ^/produkt/uchwyt\-sky\-miedz/$ https://hvyt.pl/kategoria/uchwyty-meblowe/
+
+RedirectMatch 301 ^/automatycznie\-zapisany\-szkic/$ https://hvyt.pl/kolekcje-hvyt/
+
+RedirectMatch 301 ^/automatycznie\-zapisany\-szkic\-2/$ https://hvyt.pl/blog/
+
+RedirectMatch 301 ^/kategoria\-produktu/klamki/$ https://hvyt.pl/kategoria/klamki/
+
+RedirectMatch 301 ^/produkt/galka\-ivy\-chrom/$ https://hvyt.pl/kategoria/galki/
+
+RedirectMatch 301 ^/produkt/uchwyt\-slomka\-satyna/$ https://hvyt.pl/kategoria/uchwyty-meblowe/
+
+

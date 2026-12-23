@@ -196,9 +196,19 @@ const nextConfig = {
         destination: 'https://wp.hvyt.pl/',
       },
 
+      // Only these WordPress paths are proxied; wp.hvyt.pl/.htaccess redirects
+      // every other path back to hvyt.pl, so both lists must stay in sync.
       {
-        source: '/:path((?!_next|api|static|wp-json|wp-admin|auth|moje-konto|orders|posts|blog|kategoria|kolekcje|category|contact|create-order|payment-webhooks|payment|reviews|shipping|waiting-list|woocommerce|checkout|dostawa|dziekujemy|hvyt-objects|kase|koszyk|logowanie|o-nas|polityka-prywatnosci|potwierdzenie-email|aktywacja-konta|activate-account|regulamin|ulubione|wspolpraca|wygodne-zwroty|zapomniane-haslo|zwroty-i-reklamacje|produkt).+)',
-        destination: 'https://wp.hvyt.pl/:path*',
+        source: '/zamowienie/:endpoint(order-pay|order-received)/:path*',
+        destination: 'https://wp.hvyt.pl/zamowienie/:endpoint/:path*',
+      },
+      { source: '/wc-api/:path*', destination: 'https://wp.hvyt.pl/wc-api/:path*' },
+      { source: '/cusrev/:path*', destination: 'https://wp.hvyt.pl/cusrev/:path*' },
+      { source: '/robots.txt', destination: 'https://wp.hvyt.pl/robots.txt' },
+      { source: '/main-sitemap.css', destination: 'https://wp.hvyt.pl/main-sitemap.css' },
+      {
+        source: '/:sitemap([a-z0-9_-]*sitemap[a-z0-9_-]*\\.xml)',
+        destination: 'https://wp.hvyt.pl/:sitemap',
       },
       // English category routes
       // {
