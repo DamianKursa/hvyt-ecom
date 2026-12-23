@@ -120,7 +120,7 @@ const ProductPage = () => {
   const isMeble = categories.some((c) => c.slug === 'meble');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [showNotifyForm, setShowNotifyForm] = useState(false);
-  const [successMessage, setSuccessMessage] = useState<string>('');
+  const [isSubscribed, setIsSubscribed] = useState(false);
   const [wishlistMessage, setWishlistMessage] = useState<string | null>(null);
 
   const methods = useForm<NotifyFormData>({
@@ -702,26 +702,16 @@ const ProductPage = () => {
         }),
       });
       if (!res.ok) {
-        const errorData = await res.json();
-        if (errorData.code === 'woocommerce_rest_cannot_view') {
-          throw new Error(
-            'Wygląda na to, że ten adres email został już zapisany do listy oczekujących.',
-          );
-        } else {
-          throw new Error(
-            'Nie udało się zapisać, email jest już zapisany do listy oczekujących. ',
-          );
-        }
+        throw new Error(t.product.notifyError);
       }
-      setSuccessMessage(
-        'Zapisaliśmy Twój adres. Wyślemy Ci powiadomienie, kiedy produkt pojawi się w sprzedaży.',
-      );
+      setIsSubscribed(true);
       reset();
       setShowNotifyForm(false);
       setWaitingListError(null);
     } catch (error) {
       console.error('Error subscribing to waiting list:', error);
-      setWaitingListError((error as Error).message);
+      setIsSubscribed(false);
+      setWaitingListError(t.product.notifyError);
     }
   };
 
@@ -1001,14 +991,14 @@ const ProductPage = () => {
                   {showNotifyForm && (
                     <div className="mb-4">
                       <InputField
-                        inputLabel="Podaj adres email"
+                        inputLabel={t.auth.emailAddress}
                         inputName="notifyEmail"
                         type="email"
                         customValidation={{
                           required: t.account.messageRequiredField,
                           pattern: {
                             value: /\S+@\S+\.\S+/,
-                            message: 'Niepoprawny adres email',
+                            message: t.product.notifyInvalidEmail,
                           },
                         }}
                         errors={errors}
@@ -1016,7 +1006,7 @@ const ProductPage = () => {
                           required: t.account.messageRequiredField,
                           pattern: {
                             value: /\S+@\S+\.\S+/,
-                            message: 'Niepoprawny adres email',
+                            message: t.product.notifyInvalidEmail,
                           },
                         })}
                       />
@@ -1093,19 +1083,18 @@ const ProductPage = () => {
                 </button>
               </div>
             )}
-            {successMessage && (
+            {isSubscribed && (
               <div className="bg-[#2A5E45] text-white px-4 py-2 rounded-lg mt-4 flex items-center">
                 <img
                   src="/icons/circle-check.svg"
-                  alt="Success"
+                  alt=""
                   className="w-5 h-5 mr-2"
                 />
                 <span>
-                  <strong>Zapisalismy Twój adres.</strong>
+                  <strong>{t.product.notifySaved}</strong>
                   <br />
                   <span className="font-light">
-                    Wyślemy Ci powiadomienie kiedy produkt pojawi się w
-                    sprzedaży
+                    {t.product.notifyConfirmation}
                   </span>
                 </span>
               </div>

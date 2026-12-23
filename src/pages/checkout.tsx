@@ -710,19 +710,19 @@ const Checkout: React.FC = () => {
     }
 
     const orderData = {
-      lang: router.locale,
+      lang: language,
       currency: getCurrencySlugByLocale(router.locale as string),
       payment_method: paymentMethod,
       payment_method_title:
           paymentMethod === 'cod'
-            ? 'Za pobraniem'
+            ? t.checkout.payment.cashOnDelivery
             : String(paymentMethod || '')
             .toLowerCase()
             .includes('bacs')
-            ? 'Faktura proforma'
+            ? t.checkout.payment.proforma
             : paymentMethod === 'pay_by_paynow_pl_paywall' ||
                 paymentMethod === 'pay_by_paynow_pl_pbl'
-              ? 'paynow.pl - Online payments'
+              ? t.checkout.payment.paynow
               : paymentMethod === 'przelewy24' ||
                   paymentMethod === 'p24-online-payments'
                 ? 'Przelewy24'
@@ -745,6 +745,8 @@ const Checkout: React.FC = () => {
         country: mappedBillingCountry,
       },
       meta_data: [
+        { key: 'wpml_language', value: language },
+        { key: 'order_language', value: language },
         {
           key: 'billing_nip',
           value: customerType === 'company' ? billingData.vatNumber : '',
@@ -786,7 +788,7 @@ const Checkout: React.FC = () => {
       shipping_lines: [
         {
           method_id: shippingMethod.method_id,
-          method_title: shippingTitle || 'Paczkomaty InPost',
+          method_title: shippingTitle || shippingMethod.title || t.checkout.shipping.shipping,
           total: (!isNaN(shippingPrice) ? shippingPrice : 0).toFixed(2),
           meta_data: shippingMetaData,
         },
@@ -843,13 +845,6 @@ const Checkout: React.FC = () => {
         ? (isShippingDifferent ? shippingData : billingData)
         : null,
     };
-
-    if (paymentMethod === 'stripe') {
-      orderData.meta_data.push({
-        key: 'order_language',
-        value: 'en',
-      });
-    }
 
     await completeOrderRef.current(orderData, tracking);
   };
